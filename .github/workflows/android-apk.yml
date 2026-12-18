@@ -1,8 +1,8 @@
-name: Build DRABO73 APK
+name: Build Android APK
 
 on:
   push:
-    branches: [ main ]
+    branches: [ "main" ]
   workflow_dispatch:
 
 jobs:
@@ -10,24 +10,27 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - name: Unzip project
-        run: |
-          unzip -o "DRABO73-ANDROID-V4.0.0-REPARE (5).zip" -d app_src
-          ls -R app_src | head -n 200
+        run: unzip -o DRABO73-ANDROID-V4.0-FINAL-COMPLET.zip -d app-src
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
-          distribution: temurin
+          distribution: 'temurin'
           java-version: '17'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Make gradlew executable
+        run: chmod +x app-src/gradlew
+
       - name: Build APK
-        run: |
-          cd app_src
-          PROJECT=$(find . -maxdepth 3 -name "gradlew" | head -n 1 | xargs dirname)
-          cd "$PROJECT"
-          chmod +x gradlew
-          ./gradlew assembleDebug --stacktrace
+        run: cd app-src && ./gradlew assembleDebug
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: DRABO73-APK
-          path: "**/app/build/outputs/apk/debug/*.apk"
+          path: app-src/app/build/outputs/apk/debug/app-debug.apk
