@@ -1,0 +1,204 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.core.widget.NestedScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg_main"
+    android:fillViewport="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="16dp">
+
+        <!-- VIP Crown Banner -->
+        <androidx.constraintlayout.widget.ConstraintLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/bg_card_luxury"
+            android:padding="20dp">
+
+            <ImageView
+                android:id="@+id/ivVipCrown"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:src="@drawable/ic_crown_gold"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toTopOf="parent" />
+
+            <TextView
+                android:id="@+id/tvVipTitle"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:fontFamily="sans-serif-black"
+                android:letterSpacing="0.05"
+                android:text="@string/vip_banner_title"
+                android:textColor="@color/gold_bright"
+                android:textSize="20sp"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/ivVipCrown" />
+
+            <TextView
+                android:id="@+id/tvVipSub"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Abonnements officiels Orange Money &amp; Moov Money"
+                android:textColor="@color/text_secondary"
+                android:textSize="13sp"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintStart_toStartOf="parent"
+                app:layout_constraintTop_toBottomOf="@id/tvVipTitle" />
+
+            <!-- Current Status Box -->
+            <TextView
+                android:id="@+id/tvCurrentVipStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:background="@drawable/bg_vip_badge"
+                android:gravity="center"
+                android:paddingVertical="10dp"
+                android:paddingHorizontal="10dp"
+                android:text="@string/vip_status_inactive"
+                android:textColor="@color/gold_bright"
+                android:textSize="13sp"
+                android:textStyle="bold"
+                app:layout_constraintTop_toBottomOf="@id/tvVipSub" />
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/btnOwnerAdminLogin"
+                android:layout_width="match_parent"
+                android:layout_height="44dp"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_vip_badge"
+                android:text="👑 CONNEXION PROPRIÉTAIRE ADMIN"
+                android:textColor="@color/gold_bright"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                app:layout_constraintTop_toBottomOf="@id/tvCurrentVipStatus" />
+
+        </androidx.constraintlayout.widget.ConstraintLayout>
+
+        <!-- Plans d'abonnement FCFA (masqués pour le Propriétaire ADMIN À VIE sans paiement) -->
+        <LinearLayout
+            android:id="@+id/cardSubscriptionPlans"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/bg_card_luxury"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-black"
+                android:text="Formules d'Abonnement VIP"
+                android:textColor="@color/text_white"
+                android:textSize="15sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@color/bg_surface"
+                android:padding="10dp"
+                android:text="⭐ Pass 7 Jours : 5 000 FCFA"
+                android:textColor="@color/gold_light"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:background="@color/bg_surface"
+                android:padding="10dp"
+                android:text="👑 Pass 30 Jours : 15 000 FCFA (Recommandé)"
+                android:textColor="@color/gold_bright"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:background="@color/bg_surface"
+                android:padding="10dp"
+                android:text="💎 Pass 90 Jours : 35 000 FCFA"
+                android:textColor="@color/text_white"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="Moyens de paiement acceptés : Orange Money et Moov Money avec validation par l'administrateur."
+                android:textColor="@color/text_muted"
+                android:textSize="11sp" />
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/btnSubscribeMobileMoney"
+                android:layout_width="match_parent"
+                android:layout_height="46dp"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_gold_gradient"
+                android:text="Souscrire via Orange / Moov Money"
+                android:textColor="#000000"
+                android:textStyle="bold" />
+
+        </LinearLayout>
+
+        <!-- VIP Activation Box (masquée pour le Propriétaire ADMIN À VIE) -->
+        <LinearLayout
+            android:id="@+id/cardVipCodeActivation"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/bg_card_luxury"
+            android:orientation="vertical"
+            android:padding="16dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:fontFamily="sans-serif-black"
+                android:text="Activer avec un Code VIP (Membres Ordinaires)"
+                android:textColor="@color/text_white"
+                android:textSize="15sp" />
+
+            <com.google.android.material.textfield.TextInputLayout
+                android:id="@+id/tilVipCode"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                app:boxBackgroundColor="@color/bg_surface"
+                app:boxStrokeColor="@color/gold_primary"
+                app:hintTextColor="@color/gold_primary">
+
+                <com.google.android.material.textfield.TextInputEditText
+                    android:id="@+id/etVipCode"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:hint="Code VIP personnel (ex: D73-XXXXXX)"
+                    android:inputType="textCapCharacters"
+                    android:textColor="@color/text_white" />
+            </com.google.android.material.textfield.TextInputLayout>
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/btnSubmitVipCode"
+                android:layout_width="match_parent"
+                android:layout_height="48dp"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_gold_gradient"
+                android:text="Valider le Code VIP"
+                android:textColor="#000000"
+                android:textStyle="bold" />
+
+        </LinearLayout>
+
+    </LinearLayout>
+</androidx.core.widget.NestedScrollView>

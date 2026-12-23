@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Backgrounds (Noir Profond & Dark Luxury Drabo73) -->
+    <color name="bg_main">#0B0B0D</color>
+    <color name="bg_surface">#131317</color>
+    <color name="bg_card">#1B1B22</color>
+    <color name="bg_card_elevated">#24242E</color>
+
+    <!-- Or Prestige Drabo73 -->
+    <color name="gold_primary">#D4AF37</color>
+    <color name="gold_bright">#F3CF55</color>
+    <color name="gold_light">#FFEAA0</color>
+    <color name="gold_dark">#9B7816</color>
+    <color name="gold_border">#544318</color>
+    <color name="gold_gradient_start">#F8DE7E</color>
+    <color name="gold_gradient_end">#C59B27</color>
+
+    <!-- Statuts & Accents -->
+    <color name="status_won">#10B981</color>
+    <color name="status_lost">#EF4444</color>
+    <color name="status_pending">#F59E0B</color>
+
+    <!-- Textes -->
+    <color name="text_white">#FFFFFF</color>
+    <color name="text_secondary">#9CA3AF</color>
+    <color name="text_muted">#6B7280</color>
+    <color name="text_gold">#E5C158</color>
+
+    <!-- Éléments UI -->
+    <color name="divider_dark">#272731</color>
+    <color name="nav_selected">#F3CF55</color>
+    <color name="nav_unselected">#6B7280</color>
+</resources>

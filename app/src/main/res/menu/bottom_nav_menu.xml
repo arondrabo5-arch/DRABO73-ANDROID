@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<menu xmlns:android="http://schemas.android.com/apk/res/android">
+    <item
+        android:id="@+id/navigation_home"
+        android:icon="@drawable/ic_crown_gold"
+        android:title="@string/nav_home" />
+
+    <item
+        android:id="@+id/navigation_football"
+        android:icon="@drawable/ic_nav_pronos"
+        android:title="@string/nav_matches" />
+
+    <item
+        android:id="@+id/navigation_analyses"
+        android:icon="@drawable/ic_shield_check"
+        android:title="@string/nav_analyses" />
+
+    <item
+        android:id="@+id/navigation_vip"
+        android:icon="@drawable/ic_lock_gold"
+        android:title="@string/nav_vip" />
+
+    <item
+        android:id="@+id/navigation_combines"
+        android:icon="@drawable/ic_nav_bankroll"
+        android:title="@string/nav_combines" />
+</menu>

@@ -1,0 +1,86 @@
+package com.drabo73.vip.pronos.util
+
+object Constants {
+    // Serveur Render officiel (exclusif en production)
+    const val RENDER_SERVER_URL = "https://drabo73-we6c.onrender.com"
+
+    // Propriétaire Administrateur À VIE (DRABO ARON / ARON73)
+    const val OWNER_EMAIL = "draboaron56@gmail.com"
+    const val OWNER_NAME = "DRABO ARON"
+    const val OWNER_ALIAS = "ARON73"
+    const val OWNER_WALLET_PHONE = "22667194768"
+
+    val OWNER_IDENTIFIERS = setOf(
+        "draboaron56@gmail.com",
+        "drabo aron",
+        "aron drabo",
+        "aron73",
+        "aron 73",
+        "drabo73",
+        "drabo 73",
+        "drabo aron / aron73",
+        "22667194768",
+        "67194768"
+    )
+
+    private val RESERVED_OWNER_COMPACT_TOKENS = listOf(
+        "draboaron56gmailcom",
+        "draboaron56",
+        "draboaron",
+        "arondrabo",
+        "aron73",
+        "drabo73",
+        "22667194768",
+        "67194768"
+    )
+
+    fun isOwnerLoginIdentifier(raw: String?): Boolean {
+        if (raw.isNullOrBlank()) return false
+        val normalized = java.text.Normalizer.normalize(raw, java.text.Normalizer.Form.NFD)
+            .replace(Regex("[\\u0300-\\u036f]"), "")
+            .trim()
+            .lowercase()
+            .replace(Regex("\\s+"), " ")
+        if (OWNER_IDENTIFIERS.contains(normalized)) return true
+        val compact = normalized.replace(Regex("[^a-z0-9]"), "")
+        return compact == "draboaron" ||
+            compact == "arondrabo" ||
+            compact == "aron73" ||
+            compact == "drabo73" ||
+            compact == "draboaron56gmailcom" ||
+            compact == "draboaronaron73" ||
+            compact == "22667194768" ||
+            compact == "67194768"
+    }
+
+    fun isReservedOwnerIdentity(raw: String?): Boolean {
+        if (raw.isNullOrBlank()) return false
+        if (isOwnerLoginIdentifier(raw)) return true
+        val compact = java.text.Normalizer.normalize(raw, java.text.Normalizer.Form.NFD)
+            .replace(Regex("[\\u0300-\\u036f]"), "")
+            .lowercase()
+            .replace(Regex("[^a-z0-9]"), "")
+        return RESERVED_OWNER_COMPACT_TOKENS.any { tok -> compact.contains(tok) }
+    }
+
+    // Paiements Mobile Money FCFA (transfert manuel vers portefeuille Propriétaire uniquement, sans débit auto)
+    const val ORANGE_MONEY_NUMBER = "+226 67 19 47 68 (22667194768)"
+    const val MOOV_MONEY_NUMBER = "+226 67 19 47 68 (22667194768)"
+
+    // Liens communautaires officiels
+    const val TELEGRAM_CHANNEL_URL = "https://t.me/drabo73_vip"
+    const val WHATSAPP_CONTACT_URL = "https://wa.me/22667194768?text=Bonjour%20Drabo73,%20je%20souhaite%20activer%20mon%20acc%C3%A8s%20VIP"
+
+    // SharedPreferences Keys
+    const val PREFS_NAME = "drabo73_vip_prefs"
+    const val KEY_IS_VIP = "key_is_vip"
+    const val KEY_IS_OWNER_ADMIN = "key_is_owner_admin"
+    const val KEY_OWNER_EMAIL = "key_owner_email"
+    const val KEY_OWNER_SESSION_TOKEN = "key_owner_session_token"
+    const val KEY_VIP_CODE = "key_vip_code"
+    const val KEY_INITIAL_BANKROLL = "key_initial_bankroll"
+    const val KEY_SERVER_URL = "key_server_url"
+    const val KEY_CURRENCY_UNIT = "key_currency_unit"
+    const val KEY_DEFAULT_STAKE = "key_default_stake"
+    const val KEY_DEFAULT_FILTER = "key_default_filter"
+}

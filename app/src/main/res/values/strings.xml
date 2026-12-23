@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">DRABO73 VIP PRONOS</string>
+    <string name="app_tagline">LA CONFIANCE RESTE</string>
+    <string name="signature_motto">LA CONFIANCE RESTE</string>
+    <string name="version_label">Version 4.0.1</string>
+
+    <!-- Navigation (5 onglets) -->
+    <string name="nav_home">Accueil</string>
+    <string name="nav_matches">Football</string>
+    <string name="nav_analyses">Analyses</string>
+    <string name="nav_vip">VIP</string>
+    <string name="nav_combines">Combinés</string>
+    <string name="nav_bankroll">Bankroll</string>
+    <string name="nav_history">Historique</string>
+    <string name="nav_settings">Paramètres</string>
+    <string name="nav_support">Contact</string>
+
+    <!-- Filtres -->
+    <string name="tab_all">Tous</string>
+    <string name="tab_safe">Matchs à venir ⚽</string>
+    <string name="tab_vip_gold">Analyses 5M 📊</string>
+    <string name="tab_fun">Combinés VIP ⭐</string>
+
+    <string name="locked_vip_title">Ticket VIP Verrouillé</string>
+    <string name="locked_vip_desc">Réservé aux membres DRABO73 VIP. Activez votre pass pour consulter ce pronostic.</string>
+    <string name="btn_unlock_vip">Débloquer l\'Accès VIP</string>
+
+    <!-- VIP & Tarifs FCFA -->
+    <string name="vip_banner_title">CLUB VIP DRABO73</string>
+    <string name="vip_banner_subtitle">Analyses professionnelles et gestion de bankroll</string>
+    <string name="vip_status_inactive">Statut : Non Membre VIP</string>
+    <string name="vip_status_active">Statut : Membre VIP Officiel</string>
+
+    <string name="plan_7_days">Pass 7 Jours — 5 000 FCFA</string>
+    <string name="plan_30_days">Pass 30 Jours — 15 000 FCFA</string>
+    <string name="plan_90_days">Pass 90 Jours — 35 000 FCFA</string>
+
+    <!-- Paiements -->
+    <string name="pay_orange">Orange Money (+226 67 19 47 68)</string>
+    <string name="pay_moov">Moov Money (+226 67 19 47 68)</string>
+    <string name="admin_validation_notice">Validation manuelle par l\'administrateur sous 15 minutes après vérification du transfert.</string>
+
+    <!-- Support & Réseaux -->
+    <string name="btn_telegram_vip">📱 Canal Telegram VIP Officiel</string>
+    <string name="btn_whatsapp_concierge">💬 Concierge VIP WhatsApp</string>
+
+    <!-- Serveur Render -->
+    <string name="render_server_url">https://drabo73-we6c.onrender.com</string>
+</resources>
