@@ -411,7 +411,7 @@ class PronoRepository {
         val adsDisabled: Boolean = true
     )
 
-    private fun httpGetWithAuth(endpoint: String, bearerToken: String?): Pair<Int, String> {
+    private fun httpGetWithAuth(endpoint: String, bearerToken: String?, vipCodeOverride: String? = null): Pair<Int, String> {
         var lastException: Exception? = null
         for (attempt in 0..1) {
             val url = URL("${getBaseUrl()}$endpoint")
@@ -425,7 +425,7 @@ class PronoRepository {
                     setRequestProperty("Authorization", "Bearer $bearerToken")
                     setRequestProperty("X-Owner-Token", bearerToken)
                 }
-                val activeVip = Drabo73Application.instance.preferencesManager.activeVipCode
+                val activeVip = vipCodeOverride?.takeIf { it.isNotBlank() } ?: Drabo73Application.instance.preferencesManager.activeVipCode
                 if (bearerToken.isNullOrBlank() && !activeVip.isNullOrBlank()) {
                     setRequestProperty("X-VIP-Code", activeVip)
                 }
@@ -3076,7 +3076,7 @@ class PronoRepository {
             val (code, body) = if (!ownerToken.isNullOrBlank()) {
                 httpGetWithAuth("/api/vip/coupons", ownerToken)
             } else {
-                httpGet("/api/vip/coupons", vipCode)
+                httpGetWithAuth("/api/vip/coupons", null, vipCode)
             }
             val json = parseJsonObjectSafe(body)
             if (code in 200..299 && json != null) {
