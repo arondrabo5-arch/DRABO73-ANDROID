@@ -1624,6 +1624,11 @@ class PronoRepository {
                 exactList.add(ExactScoreProb(o.get("score")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: "-", o.get("probability")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: "-"))
             }
 
+            val parsedLambdaHome = params?.get("lambdaHomeRaw")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asDouble
+                ?: params?.get("lambdaHome")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asDouble ?: 0.0
+            val parsedLambdaAway = params?.get("lambdaAwayRaw")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asDouble
+                ?: params?.get("lambdaAway")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asDouble ?: 0.0
+
             return MatchAnalysisDetail(
                 matchId = matchId,
                 matchName = matchName,
@@ -1631,10 +1636,8 @@ class PronoRepository {
                 utcDate = utc,
                 insufficientData = false,
                 reason = null,
-                lambdaHome = params?.get("lambdaHomeRaw")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asDouble
-                    ?: params?.get("lambdaHome")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asDouble ?: 0.0,
-                lambdaAway = params?.get("lambdaAwayRaw")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asDouble
-                    ?: params?.get("lambdaAway")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asDouble ?: 0.0,
+                lambdaHome = parsedLambdaHome,
+                lambdaAway = parsedLambdaAway,
                 homeForm = homeForm,
                 awayForm = awayForm,
                 homeTactical = TacticalRatings(
@@ -1773,7 +1776,7 @@ class PronoRepository {
                 under35Pct = parsePctDouble(goals?.get("under3_5")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString),
                 over45Pct = parsePctDouble(goals?.get("over4_5")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString),
                 under45Pct = parsePctDouble(goals?.get("under4_5")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString),
-                expectedTotalGoals = goals?.get("expectedTotalGoals")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asDouble ?: (lH + lA),
+                expectedTotalGoals = goals?.get("expectedTotalGoals")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asDouble ?: (parsedLambdaHome + parsedLambdaAway),
                 mostLikelyGoalsRange = goals?.get("mostLikelyGoalsRange")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: "",
                 mostLikelyGoalsRangePct = parsePctDouble(goals?.get("mostLikelyGoalsRangePct")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString),
                 cornersAvailable = a.getAsJsonObject("cornersData")?.get("available")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asBoolean == true,
