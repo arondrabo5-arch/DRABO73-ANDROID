@@ -1,11 +1,6 @@
 package com.drabo73.vip.pronos.ui.pronos
 
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.graphics.Color
-import android.os.Handler
-import android.os.Looper
-import android.util.LruCache
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -13,13 +8,12 @@ import android.widget.ImageView
 import android.widget.TextView
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
+import coil.load
+import coil.request.CachePolicy
 import com.drabo73.vip.pronos.R
 import com.drabo73.vip.pronos.data.model.PronoTicket
 import com.drabo73.vip.pronos.databinding.ItemPronoTicketBinding
-import java.net.HttpURLConnection
-import java.net.URL
 import java.util.Locale
-import java.util.concurrent.Executors
 
 class PronoTicketAdapter(
     private var isUserVip: Boolean,
@@ -29,12 +23,6 @@ class PronoTicketAdapter(
 ) : RecyclerView.Adapter<PronoTicketAdapter.TicketViewHolder>() {
 
     private val tickets = mutableListOf<PronoTicket>()
-
-    companion object {
-        private val imageCache = LruCache<String, Bitmap>(48)
-        private val imageExecutor = Executors.newFixedThreadPool(3)
-        private val mainHandler = Handler(Looper.getMainLooper())
-    }
 
     fun submitList(newTickets: List<PronoTicket>, isVip: Boolean) {
         this.isUserVip = isVip
@@ -53,18 +41,13 @@ class PronoTicketAdapter(
     }
 
     override fun onBindViewHolder(holder: TicketViewHolder, position: Int) {
-        val ticket = tickets[position]
-        val prevComp = if (position > 0) tickets[position - 1].competitionName else ""
-        val showLeagueHeader = ticket.competitionName.isBlank() ||
-            position == 0 ||
-            !ticket.competitionName.equals(prevComp, ignoreCase = true)
-        holder.bind(ticket, showLeagueHeader)
+        holder.bind(tickets[position])
     }
 
     override fun getItemCount(): Int = tickets.size
 
     private fun extractInitials(teamName: String, fallback: String): String {
-        val words = teamName.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
+        val words = teamName.trim().split(Regex("\s+")).filter { it.isNotBlank() }
         return when {
             words.size >= 2 -> "${words[0].first()}${words[1].first()}".uppercase(Locale.US)
             teamName.trim().length >= 3 -> teamName.trim().take(3).uppercase(Locale.US)
@@ -73,100 +56,88 @@ class PronoTicketAdapter(
         }
     }
 
-    private fun bindRemoteLogo(
+    private fun bindCachedLogo(
         imageView: ImageView,
         fallbackInitials: TextView?,
         url: String?,
-        isLeagueEmblem: Boolean = false
+        placeholderRes: Int = R.drawable.ic_crest_placeholder
     ) {
-        imageView.tag = url
-        if (url.isNullOrBlank() || url.lowercase(Locale.US).endsWith(".svg")) {
-            if (isLeagueEmblem) {
-                imageView.setImageResource(R.drawable.ic_shield_check)
-                imageView.visibility = View.VISIBLE
-            } else {
-                imageView.visibility = View.GONE
-                fallbackInitials?.visibility = View.VISIBLE
-            }
-            return
-        }
-
-        val cached = imageCache.get(url)
-        if (cached != null) {
-            imageView.setImageBitmap(cached)
+        val safeUrl = url?.trim()?.takeIf { it.startsWith("https://", ignoreCase = true) }
+        if (safeUrl == null) {
+            imageView.setImageResource(placeholderRes)
             imageView.visibility = View.VISIBLE
             fallbackInitials?.visibility = View.GONE
             return
         }
-
-        if (isLeagueEmblem) {
-            imageView.setImageResource(R.drawable.ic_shield_check)
-            imageView.visibility = View.VISIBLE
-        } else {
-            imageView.visibility = View.GONE
-            fallbackInitials?.visibility = View.VISIBLE
-        }
-
-        imageExecutor.execute {
-            try {
-                val conn = (URL(url).openConnection() as HttpURLConnection).apply {
-                    instanceFollowRedirects = true
-                    connectTimeout = 6000
-                    readTimeout = 6000
-                    setRequestProperty("User-Agent", "DRABO73-Android/4.0.1")
-                }
-                val statusCode = conn.responseCode
-                val bmp = if (statusCode in 200..299) {
-                    conn.inputStream.use { stream -> BitmapFactory.decodeStream(stream) }
-                } else {
-                    null
-                }
-                conn.disconnect()
-                if (bmp != null) {
-                    imageCache.put(url, bmp)
-                    mainHandler.post {
-                        if (imageView.tag == url) {
-                            imageView.setImageBitmap(bmp)
-                            imageView.visibility = View.VISIBLE
-                            fallbackInitials?.visibility = View.GONE
-                        }
-                    }
-                }
-            } catch (_: Exception) {
-            }
+        imageView.visibility = View.VISIBLE
+        fallbackInitials?.visibility = View.GONE
+        imageView.load(safeUrl) {
+            crossfade(180)
+            memoryCachePolicy(CachePolicy.ENABLED)
+            diskCachePolicy(CachePolicy.ENABLED)
+            placeholder(placeholderRes)
+            error(placeholderRes)
         }
     }
 
     inner class TicketViewHolder(private val binding: ItemPronoTicketBinding) :
         RecyclerView.ViewHolder(binding.root) {
 
-        fun bind(ticket: PronoTicket, showLeagueHeader: Boolean) {
-            if (showLeagueHeader) {
-                binding.layoutLeagueHeader.visibility = View.VISIBLE
-                binding.tvLeagueHeader.text = ticket.competitionName.ifBlank { "Compétition Officielle" }
-                binding.tvCategoryBadge.text = ticket.category.displayName
-                bindRemoteLogo(
-                    imageView = binding.ivLeagueEmblem,
-                    fallbackInitials = null,
-                    url = ticket.competitionEmblemUrl,
-                    isLeagueEmblem = true
-                )
+        fun bind(ticket: PronoTicket) {
+            val isLocked = ticket.isVipOnly && !isUserVip
+
+            // Bannière stade : image stade réelle si fournie par le serveur, sinon décor officiel noir & or
+            val stadiumUrl = ticket.stadiumImageUrl?.trim()?.takeIf { it.startsWith("https://", ignoreCase = true) }
+            if (stadiumUrl != null) {
+                binding.ivStadiumBanner.load(stadiumUrl) {
+                    crossfade(200)
+                    memoryCachePolicy(CachePolicy.ENABLED)
+                    diskCachePolicy(CachePolicy.ENABLED)
+                    placeholder(R.drawable.bg_stadium_luxury)
+                    error(R.drawable.bg_stadium_luxury)
+                }
             } else {
-                binding.layoutLeagueHeader.visibility = View.GONE
+                binding.ivStadiumBanner.setImageResource(R.drawable.bg_stadium_luxury)
+            }
+            binding.tvBannerBrand.visibility = View.VISIBLE
+
+            // Entête Championnat + Drapeau pays (SVG supporté via Coil)
+            binding.layoutLeagueHeader.visibility = View.VISIBLE
+            binding.tvLeagueHeader.text = ticket.competitionName.ifBlank { "Compétition Officielle" }
+            binding.tvCategoryBadge.text = ticket.category.displayName
+            bindCachedLogo(
+                imageView = binding.ivLeagueEmblem,
+                fallbackInitials = null,
+                url = ticket.competitionEmblemUrl,
+                placeholderRes = R.drawable.ic_crest_placeholder
+            )
+            val flagUrl = ticket.areaFlagUrl?.trim()?.takeIf { it.startsWith("https://", ignoreCase = true) }
+            if (flagUrl != null) {
+                binding.ivAreaFlag.visibility = View.VISIBLE
+                binding.ivAreaFlag.load(flagUrl) {
+                    crossfade(120)
+                    memoryCachePolicy(CachePolicy.ENABLED)
+                    diskCachePolicy(CachePolicy.ENABLED)
+                }
+            } else {
+                binding.ivAreaFlag.visibility = View.GONE
             }
 
+            // Date / Heure (GMT Africa/Ouagadougou) / Statut / Stade si disponible
             val shortDay = if (ticket.dateKey.length == 10) {
                 "${ticket.dateKey.substring(8, 10)}/${ticket.dateKey.substring(5, 7)}"
             } else {
                 ""
             }
+            val venueSuffix = if (ticket.venueName.isNotBlank()) " • ${ticket.venueName}" else ""
             binding.tvTicketDate.text = if (ticket.kickoffTime.isNotBlank() && ticket.statusLabel.isNotBlank()) {
-                if (shortDay.isNotBlank()) "$shortDay • ${ticket.kickoffTime} GMT • ${ticket.statusLabel}"
-                else "${ticket.kickoffTime} GMT • ${ticket.statusLabel}"
+                if (shortDay.isNotBlank()) "$shortDay • ${ticket.kickoffTime} GMT • ${ticket.statusLabel}$venueSuffix"
+                else "${ticket.kickoffTime} GMT • ${ticket.statusLabel}$venueSuffix"
             } else {
                 ticket.dateDisplay
             }
 
+            // Face-à-Face Logos + Score officiel + Mi-temps
             val showScoreboard = ticket.awayTeamName.isNotBlank() && ticket.matches.size <= 1
             if (showScoreboard) {
                 binding.layoutScoreboard.visibility = View.VISIBLE
@@ -174,23 +145,76 @@ class PronoTicketAdapter(
                 val homeLabel = ticket.homeTeamName.ifBlank { ticket.title }
                 val awayLabel = ticket.awayTeamName
                 binding.tvTicketTitle.text = homeLabel
-                binding.tvAwayTeamTitle.visibility = View.VISIBLE
                 binding.tvAwayTeamTitle.text = awayLabel
                 binding.tvHomeInitials.text = extractInitials(homeLabel, "DOM")
                 binding.tvAwayInitials.text = extractInitials(awayLabel, "EXT")
-                bindRemoteLogo(binding.ivHomeCrest, binding.tvHomeInitials, ticket.homeCrestUrl, false)
-                bindRemoteLogo(binding.ivAwayCrest, binding.tvAwayInitials, ticket.awayCrestUrl, false)
+                bindCachedLogo(binding.ivHomeCrest, binding.tvHomeInitials, ticket.homeCrestUrl, R.drawable.ic_crest_placeholder)
+                bindCachedLogo(binding.ivAwayCrest, binding.tvAwayInitials, ticket.awayCrestUrl, R.drawable.ic_crest_placeholder)
                 binding.tvMatchScore.text = ticket.scoreText.ifBlank { "VS" }
+                if (ticket.halfTimeScoreText.isNotBlank()) {
+                    binding.tvHalfTimeScore.text = ticket.halfTimeScoreText
+                    binding.tvHalfTimeScore.visibility = View.VISIBLE
+                } else {
+                    binding.tvHalfTimeScore.visibility = View.GONE
+                }
             } else {
                 binding.layoutScoreboard.visibility = View.GONE
                 binding.dividerTicket.visibility = View.GONE
+                binding.tvHalfTimeScore.visibility = View.GONE
+            }
+
+            // Bandeau joueurs (uniquement si de vraies URLs https:// sont fournies)
+            val hpUrl = ticket.homePlayerImageUrl?.trim()?.takeIf { it.startsWith("https://", ignoreCase = true) }
+            val apUrl = ticket.awayPlayerImageUrl?.trim()?.takeIf { it.startsWith("https://", ignoreCase = true) }
+            if (hpUrl != null || apUrl != null) {
+                binding.layoutPlayersStrip.visibility = View.VISIBLE
+                if (hpUrl != null) {
+                    binding.ivHomePlayer.visibility = View.VISIBLE
+                    binding.ivHomePlayer.load(hpUrl) {
+                        crossfade(180)
+                        memoryCachePolicy(CachePolicy.ENABLED)
+                        diskCachePolicy(CachePolicy.ENABLED)
+                    }
+                } else {
+                    binding.ivHomePlayer.visibility = View.GONE
+                }
+                if (apUrl != null) {
+                    binding.ivAwayPlayer.visibility = View.VISIBLE
+                    binding.ivAwayPlayer.load(apUrl) {
+                        crossfade(180)
+                        memoryCachePolicy(CachePolicy.ENABLED)
+                        diskCachePolicy(CachePolicy.ENABLED)
+                    }
+                } else {
+                    binding.ivAwayPlayer.visibility = View.GONE
+                }
+            } else {
+                binding.layoutPlayersStrip.visibility = View.GONE
+            }
+
+            // Bandeau 5 Marchés Pronostics : 1N2 • DC • O/U • BTTS • Corners
+            if (showScoreboard && !isLocked) {
+                binding.layoutPredictionsStrip.visibility = View.VISIBLE
+                binding.tvMarket1N2.text = ticket.prono1N2.ifBlank { "—" }
+                binding.tvMarketDc.text = ticket.pronoDoubleChance.ifBlank { "—" }
+                binding.tvMarketOu.text = ticket.pronoOverUnder.ifBlank { "—" }
+                binding.tvMarketBtts.text = ticket.pronoBtts.ifBlank { "—" }
+                binding.tvMarketCorners.text = if (ticket.cornersAvailable && ticket.pronoCorners.isNotBlank()) {
+                    ticket.pronoCorners
+                } else {
+                    "INDISP."
+                }
+                binding.tvMarketCorners.setTextColor(
+                    Color.parseColor(if (ticket.cornersAvailable) "#10B981" else "#F59E0B")
+                )
+            } else {
+                binding.layoutPredictionsStrip.visibility = View.GONE
             }
 
             val subAdapter = SubMatchAdapter(ticket.matches)
             binding.rvMatches.layoutManager = LinearLayoutManager(binding.root.context)
             binding.rvMatches.adapter = subAdapter
 
-            val isLocked = ticket.isVipOnly && !isUserVip
             val showSubMatches = isLocked || ticket.matches.size > 1 || ticket.awayTeamName.isBlank()
             binding.rvMatches.visibility = if (showSubMatches) View.VISIBLE else View.GONE
 

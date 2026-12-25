@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+
+    <!-- Bouclier noir luxe bordé or DRABO73 -->
+    <path
+        android:fillColor="#16161C"
+        android:pathData="M24,4L40,10V23C40,33.5 32.8,41.2 24,44C15.2,41.2 8,33.5 8,23V10L24,4Z"
+        android:strokeColor="#D4AF37"
+        android:strokeWidth="2" />
+
+    <!-- Liseré interne -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M24,8L36,12.5V22.5C36,30.7 30.4,37 24,39.5C17.6,37 12,30.7 12,22.5V12.5L24,8Z"
+        android:strokeAlpha="0.45"
+        android:strokeColor="#F3CF55"
+        android:strokeWidth="1" />
+
+    <!-- Monogramme D DRABO73 -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M18,16H24.5C29.2,16 32,19.1 32,24C32,28.9 29.2,32 24.5,32H18V16Z"
+        android:strokeColor="#F3CF55"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.8" />
+</vector>

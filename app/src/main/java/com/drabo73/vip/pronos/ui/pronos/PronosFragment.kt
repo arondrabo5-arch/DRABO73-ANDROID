@@ -7,10 +7,14 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.view.Gravity
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
+import coil.load
+import coil.request.CachePolicy
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -55,6 +59,8 @@ class PronosFragment : Fragment() {
 
     private val repository = PronoRepository()
     private lateinit var adapter: PronoTicketAdapter
+    private lateinit var todayAdapter: PronoTicketAdapter
+    private lateinit var upcomingAdapter: PronoTicketAdapter
     private var allTickets: List<PronoTicket> = emptyList()
     private var selectedCategory: TicketCategory? = null
     private var selectedDateKey: String? = null
@@ -267,6 +273,22 @@ class PronosFragment : Fragment() {
         )
         binding.rvPronoTickets.layoutManager = LinearLayoutManager(requireContext())
         binding.rvPronoTickets.adapter = adapter
+
+        todayAdapter = PronoTicketAdapter(
+            isUserVip = Drabo73Application.instance.preferencesManager.isVip,
+            onUnlockClicked = { (activity as? MainActivity)?.navigateToVip() },
+            onAnalyzeClicked = { ticket -> openPoissonAnalysisDialog(ticket) }
+        )
+        binding.rvTodayMatches.layoutManager = LinearLayoutManager(requireContext())
+        binding.rvTodayMatches.adapter = todayAdapter
+
+        upcomingAdapter = PronoTicketAdapter(
+            isUserVip = Drabo73Application.instance.preferencesManager.isVip,
+            onUnlockClicked = { (activity as? MainActivity)?.navigateToVip() },
+            onAnalyzeClicked = { ticket -> openPoissonAnalysisDialog(ticket) }
+        )
+        binding.rvUpcomingMatches.layoutManager = LinearLayoutManager(requireContext())
+        binding.rvUpcomingMatches.adapter = upcomingAdapter
     }
 
     private fun getCompetitionPriority(compName: String): Int {
@@ -370,26 +392,77 @@ class PronosFragment : Fragment() {
                 setTypeface(null, android.graphics.Typeface.BOLD)
                 maxLines = 1
             }
+            val logoSizePx = (30 * density).toInt()
+            val crestRow = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, (8 * density).toInt(), 0, (6 * density).toInt())
+            }
+            val ivHome = ImageView(ctx).apply {
+                layoutParams = LinearLayout.LayoutParams(logoSizePx, logoSizePx)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                val u = ticket.homeCrestUrl?.takeIf { it.startsWith("https://", ignoreCase = true) }
+                if (u != null) {
+                    load(u) {
+                        crossfade(160)
+                        memoryCachePolicy(CachePolicy.ENABLED)
+                        diskCachePolicy(CachePolicy.ENABLED)
+                        placeholder(R.drawable.ic_crest_placeholder)
+                        error(R.drawable.ic_crest_placeholder)
+                    }
+                } else {
+                    setImageResource(R.drawable.ic_crest_placeholder)
+                }
+            }
+            val tvScoreBadge = TextView(ctx).apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                gravity = Gravity.CENTER
+                text = ticket.scoreText.ifBlank { "VS" }
+                textSize = 12f
+                setTextColor(resources.getColor(R.color.gold_bright, null))
+                setTypeface(null, android.graphics.Typeface.BOLD)
+            }
+            val ivAway = ImageView(ctx).apply {
+                layoutParams = LinearLayout.LayoutParams(logoSizePx, logoSizePx)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                val u = ticket.awayCrestUrl?.takeIf { it.startsWith("https://", ignoreCase = true) }
+                if (u != null) {
+                    load(u) {
+                        crossfade(160)
+                        memoryCachePolicy(CachePolicy.ENABLED)
+                        diskCachePolicy(CachePolicy.ENABLED)
+                        placeholder(R.drawable.ic_crest_placeholder)
+                        error(R.drawable.ic_crest_placeholder)
+                    }
+                } else {
+                    setImageResource(R.drawable.ic_crest_placeholder)
+                }
+            }
+            crestRow.addView(ivHome)
+            crestRow.addView(tvScoreBadge)
+            crestRow.addView(ivAway)
+
             val tvTeams = TextView(ctx).apply {
                 text = if (ticket.homeTeamName.isNotBlank() && ticket.awayTeamName.isNotBlank()) {
-                    "${ticket.homeTeamName}  ${ticket.scoreText}  ${ticket.awayTeamName}"
+                    "${ticket.homeTeamName} vs ${ticket.awayTeamName}"
                 } else {
                     ticket.title
                 }
-                textSize = 12f
+                textSize = 11.5f
                 setTextColor(resources.getColor(R.color.text_white, null))
                 setTypeface(null, android.graphics.Typeface.BOLD)
-                setPadding(0, (6 * density).toInt(), 0, (4 * density).toInt())
+                setPadding(0, 0, 0, (4 * density).toInt())
                 maxLines = 2
             }
             val tvPick = TextView(ctx).apply {
                 text = ticket.pronosticSummary.ifBlank { "Appuyer pour analyse Poisson 5M" }
-                textSize = 11f
+                textSize = 10.5f
                 setTextColor(resources.getColor(R.color.gold_light, null))
                 maxLines = 2
             }
 
             card.addView(tvComp)
+            card.addView(crestRow)
             card.addView(tvTeams)
             card.addView(tvPick)
 
@@ -1117,8 +1190,72 @@ class PronosFragment : Fragment() {
             b.tvMatchesNotice.visibility = View.GONE
         }
 
-        val displayList = if (fallbackNextDayMatches.isNotEmpty()) fallbackNextDayMatches else filtered
-        adapter.submitList(displayList, Drabo73Application.instance.preferencesManager.isVip)
+        val isVipNow = Drabo73Application.instance.preferencesManager.isVip
+        val showSplitSections = currentMode != MODE_COMBINES &&
+            selectedCategory != TicketCategory.FUN &&
+            lastErrorMessage == null &&
+            allTickets.isNotEmpty() &&
+            (selectedDateKey == null || selectedDateKey == todayKeyNow)
+
+        if (showSplitSections) {
+            val todayMatches = allTickets
+                .filter { it.dateKey == todayKeyNow }
+                .sortedWith(
+                    compareBy<PronoTicket> { getCompetitionPriority(it.competitionName) }
+                        .thenBy { it.competitionName }
+                        .thenBy { it.kickoffTime }
+                )
+            val upcomingMatches = allTickets
+                .filter { it.dateKey > todayKeyNow }
+                .sortedWith(
+                    compareBy<PronoTicket> { it.dateKey }
+                        .thenBy { getCompetitionPriority(it.competitionName) }
+                        .thenBy { it.competitionName }
+                        .thenBy { it.kickoffTime }
+                )
+
+            val todayDateShort = if (todayKeyNow.length == 10) {
+                "${todayKeyNow.substring(8, 10)}/${todayKeyNow.substring(5, 7)}"
+            } else ""
+            b.tvTodaySectionHeader.text = "⚽ MATCHS DU JOUR ($todayDateShort • ${todayMatches.size})"
+            b.tvTodaySectionHeader.visibility = View.VISIBLE
+            if (todayMatches.isNotEmpty()) {
+                b.tvTodaySectionEmpty.visibility = View.GONE
+                b.rvTodayMatches.visibility = View.VISIBLE
+                todayAdapter.submitList(todayMatches, isVipNow)
+            } else {
+                b.rvTodayMatches.visibility = View.GONE
+                todayAdapter.submitList(emptyList(), isVipNow)
+                b.tvTodaySectionEmpty.text = "0 match officiel aujourd'hui (GMT Africa/Ouagadougou) sur football-data.org v4 — aucun match fictif généré. Consultez les prochains matchs officiels ci-dessous."
+                b.tvTodaySectionEmpty.visibility = View.VISIBLE
+            }
+
+            if (upcomingMatches.isNotEmpty()) {
+                b.tvUpcomingSectionHeader.text = "📅 PROCHAINS MATCHS (${upcomingMatches.size})"
+                b.tvUpcomingSectionHeader.visibility = View.VISIBLE
+                b.rvUpcomingMatches.visibility = View.VISIBLE
+                upcomingAdapter.submitList(upcomingMatches, isVipNow)
+            } else {
+                b.tvUpcomingSectionHeader.visibility = View.GONE
+                b.rvUpcomingMatches.visibility = View.GONE
+                upcomingAdapter.submitList(emptyList(), isVipNow)
+            }
+
+            b.rvPronoTickets.visibility = View.GONE
+            adapter.submitList(emptyList(), isVipNow)
+        } else {
+            b.tvTodaySectionHeader.visibility = View.GONE
+            b.tvTodaySectionEmpty.visibility = View.GONE
+            b.rvTodayMatches.visibility = View.GONE
+            b.tvUpcomingSectionHeader.visibility = View.GONE
+            b.rvUpcomingMatches.visibility = View.GONE
+            todayAdapter.submitList(emptyList(), isVipNow)
+            upcomingAdapter.submitList(emptyList(), isVipNow)
+
+            val displayList = if (fallbackNextDayMatches.isNotEmpty()) fallbackNextDayMatches else filtered
+            b.rvPronoTickets.visibility = View.VISIBLE
+            adapter.submitList(displayList, isVipNow)
+        }
     }
 
     override fun onDestroyView() {

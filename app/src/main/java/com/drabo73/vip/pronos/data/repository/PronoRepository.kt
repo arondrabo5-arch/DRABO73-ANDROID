@@ -9,6 +9,12 @@ import com.drabo73.vip.pronos.data.model.TeamFormSummary
 import com.drabo73.vip.pronos.data.model.TicketCategory
 import com.drabo73.vip.pronos.Drabo73Application
 import com.drabo73.vip.pronos.util.Constants
+import com.drabo73.vip.pronos.util.SafeJson
+import com.drabo73.vip.pronos.util.safeArr
+import com.drabo73.vip.pronos.util.safeAsObj
+import com.drabo73.vip.pronos.util.safeAsStr
+import com.drabo73.vip.pronos.util.safeInt
+import com.drabo73.vip.pronos.util.safeObj
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
@@ -251,18 +257,11 @@ class PronoRepository {
 
     private fun parseJsonObjectSafe(body: String, contentType: String? = null): JsonObject? {
         if (body.isBlank() || looksLikeHtmlResponse(body, contentType)) return null
-        return try {
-            val element = JsonParser.parseString(body.trim())
-            if (element != null && element.isJsonObject) element.asJsonObject else null
-        } catch (_: Exception) {
-            null
-        }
+        return SafeJson.parseObject(body)
     }
 
     private fun extractArraySafe(json: JsonObject?, fieldName: String): JsonArray? {
-        if (json == null || !json.has(fieldName)) return null
-        val el = json.get(fieldName)
-        return if (el != null && el.isJsonArray) el.asJsonArray else null
+        return json.safeArr(fieldName)
     }
 
     private fun buildInvalidJsonErrorMessage(endpoint: String, resp: HttpResponseData): String {
@@ -781,8 +780,8 @@ class PronoRepository {
         val serverKickoff = obj.get("kickoffTimeOuaga")?.takeIf { !it.isJsonNull }?.asString?.takeIf { it.matches(Regex("\\d{2}:\\d{2}")) }
         val dk = serverDateKey ?: formatDateKeyOuaga(utc)
         val ko = serverKickoff ?: formatKickoffTimeOuaga(utc)
-        val homeObj = obj.getAsJsonObject("homeTeam")
-        val awayObj = obj.getAsJsonObject("awayTeam")
+        val homeObj = obj.safeObj("homeTeam")
+        val awayObj = obj.safeObj("awayTeam")
         val homeName = (homeObj?.get("name")?.takeIf { !it.isJsonNull }?.asString ?: homeObj?.get("shortName")?.takeIf { !it.isJsonNull }?.asString ?: "").trim().lowercase(Locale.US)
         val awayName = (awayObj?.get("name")?.takeIf { !it.isJsonNull }?.asString ?: awayObj?.get("shortName")?.takeIf { !it.isJsonNull }?.asString ?: "").trim().lowercase(Locale.US)
         val fixtureKey = "$dk|$ko|$homeName|$awayName"
@@ -839,13 +838,21 @@ class PronoRepository {
         if (idVal <= 0L) return false
         val utc = obj.get("utcDate")?.takeIf { !it.isJsonNull }?.asString ?: return false
         if (parseUtcDateMs(utc) == null) return false
-        val homeObj = obj.getAsJsonObject("homeTeam") ?: return false
-        val awayObj = obj.getAsJsonObject("awayTeam") ?: return false
+        val homeObj = obj.safeObj("homeTeam") ?: return false
+        val awayObj = obj.safeObj("awayTeam") ?: return false
         val hName = homeObj.get("shortName")?.takeIf { !it.isJsonNull }?.asString
             ?: homeObj.get("name")?.takeIf { !it.isJsonNull }?.asString ?: ""
         val aName = awayObj.get("shortName")?.takeIf { !it.isJsonNull }?.asString
             ?: awayObj.get("name")?.takeIf { !it.isJsonNull }?.asString ?: ""
         return hName.isNotBlank() && aName.isNotBlank()
+    }
+
+    private fun sanitizeHttpsUrl(raw: String?): String? {
+        val cleaned = raw?.trim().orEmpty()
+        if (cleaned.isBlank() || cleaned.length > 500) return null
+        if (!cleaned.startsWith("https://", ignoreCase = true)) return null
+        if (cleaned.any { it.isWhitespace() }) return null
+        return cleaned
     }
 
     private fun mapMatchStatusLabel(rawStatus: String?): String {
@@ -877,12 +884,12 @@ class PronoRepository {
             val dateMs = parseUtcDateMs(utcStr) ?: return@mapNotNull null
             if (dateMs > nowMs) return@mapNotNull null
 
-            val ft = m.getAsJsonObject("score")?.getAsJsonObject("fullTime") ?: return@mapNotNull null
+            val ft = m.safeObj("score")?.safeObj("fullTime") ?: return@mapNotNull null
             val hGoals = parseStrictNonNegInt(ft.get("home")) ?: return@mapNotNull null
             val aGoals = parseStrictNonNegInt(ft.get("away")) ?: return@mapNotNull null
 
-            val homeObj = m.getAsJsonObject("homeTeam")
-            val awayObj = m.getAsJsonObject("awayTeam")
+            val homeObj = m.safeObj("homeTeam")
+            val awayObj = m.safeObj("awayTeam")
             val hId = homeObj?.get("id")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asLong ?: -1L
             val aId = awayObj?.get("id")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asLong ?: -1L
             val hName = homeObj?.get("name")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: ""
@@ -913,14 +920,14 @@ class PronoRepository {
         var venueAwayGaSum = 0
         for (pair in validatedPairs) {
             val vm = pair.second
-            val hObj = vm.getAsJsonObject("homeTeam")
+            val hObj = vm.safeObj("homeTeam")
             val hIdV = hObj?.get("id")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asLong ?: -1L
-            val aIdV = vm.getAsJsonObject("awayTeam")?.get("id")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asLong ?: -1L
+            val aIdV = vm.safeObj("awayTeam")?.get("id")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asLong ?: -1L
             val hNameV = hObj?.get("name")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: ""
             val isHomeV = if (teamId > 0L && hIdV > 0L && aIdV > 0L) (hIdV == teamId) else (hNameV == teamName)
-            val ftV = vm.getAsJsonObject("score").getAsJsonObject("fullTime")
-            val hGV = ftV.get("home")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asInt ?: 0
-            val aGV = ftV.get("away")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asInt ?: 0
+            val ftV = vm.safeObj("score")?.safeObj("fullTime") ?: continue
+            val hGV = ftV.safeInt("home") ?: continue
+            val aGV = ftV.safeInt("away") ?: continue
             if (isHomeV) {
                 venueHomeTotal++
                 venueHomeGfSum += hGV
@@ -954,23 +961,23 @@ class PronoRepository {
         val recentResults = mutableListOf<String>()
 
         for (m in matched) {
-            val homeObj = m.getAsJsonObject("homeTeam")
-            val awayObj = m.getAsJsonObject("awayTeam")
+            val homeObj = m.safeObj("homeTeam")
+            val awayObj = m.safeObj("awayTeam")
             val hId = homeObj?.get("id")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asLong ?: -1L
             val aId = awayObj?.get("id")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asLong ?: -1L
             val hName = homeObj?.get("name")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: ""
             val isHome = if (teamId > 0L && hId > 0L && aId > 0L) (hId == teamId) else (hName == teamName)
 
-            val ft = m.getAsJsonObject("score").getAsJsonObject("fullTime")
-            val hGoals = (ft.get("home")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asInt ?: 0)
-            val aGoals = (ft.get("away")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asInt ?: 0)
+            val ft = m.safeObj("score")?.safeObj("fullTime") ?: continue
+            val hGoals = ft.safeInt("home") ?: continue
+            val aGoals = ft.safeInt("away") ?: continue
             val teamG = if (isHome) hGoals else aGoals
             val oppG = if (isHome) aGoals else hGoals
             gf += teamG
             ga += oppG
             if (teamG + oppG >= 2) over15Matches++
 
-            val ht = m.getAsJsonObject("score")?.getAsJsonObject("halfTime")
+            val ht = m.safeObj("score")?.safeObj("halfTime")
             val htH = parseStrictNonNegInt(ht?.get("home"))
             val htA = parseStrictNonNegInt(ht?.get("away"))
             if (htH != null && htA != null && htH <= hGoals && htA <= aGoals) {
@@ -1008,9 +1015,11 @@ class PronoRepository {
         val avgGARaw = if (n > 0) ga.toDouble() / n else 0.0
         val avgGF = (avgGFRaw * 100.0).roundToInt() / 100.0
         val avgGA = (avgGARaw * 100.0).roundToInt() / 100.0
-        val totList = matched.map { tm ->
-            val ftm = tm.getAsJsonObject("score").getAsJsonObject("fullTime")
-            (ftm.get("home")?.asInt ?: 0) + (ftm.get("away")?.asInt ?: 0)
+        val totList = matched.mapNotNull { tm ->
+            val ftm = tm.safeObj("score")?.safeObj("fullTime") ?: return@mapNotNull null
+            val hT = ftm.safeInt("home") ?: return@mapNotNull null
+            val aT = ftm.safeInt("away") ?: return@mapNotNull null
+            hT + aT
         }
         val stdDev: Double? = if (totList.size >= 2) {
             val meanT = totList.average()
@@ -1243,9 +1252,9 @@ class PronoRepository {
     private fun parseTeamFormFromJson(obj: JsonObject?): TeamForm {
         if (obj == null) return TeamForm(0, 0, 0, 0, 0, 0, 0.0, 0.0, 0, 0, 0, "Indisponible", emptyList())
         val recent = mutableListOf<String>()
-        obj.getAsJsonArray("recentResults")?.forEach { recent.add(it.asString) }
+        obj.safeArr("recentResults")?.forEach { it.safeAsStr()?.let { v -> recent.add(v) } }
         val parsedResults = mutableListOf<String>()
-        obj.getAsJsonArray("formResults")?.forEach { el ->
+        obj.safeArr("formResults")?.forEach { el ->
             if (!el.isJsonNull && el.isJsonPrimitive) parsedResults.add(el.asString)
         }
         val rawFormStr = obj.get("formString")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: "Indisponible"
@@ -1350,25 +1359,25 @@ class PronoRepository {
                 val msg = root.get("message")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: "Erreur API football-data.org"
                 return AnalysisFetchResult(null, msg)
             }
-            val a = root.getAsJsonObject("analysis")
+            val a = root.safeObj("analysis")
                 if (a == null) {
-                    val histObj = root.getAsJsonObject("history")
-                    val probsObj = root.getAsJsonObject("probabilities")
-                    val xgObj = root.getAsJsonObject("expectedGoals")
-                    val exactArrFlat = root.getAsJsonArray("exactScores")
-                    val hNode = histObj?.getAsJsonObject("home")
-                    val aNode = histObj?.getAsJsonObject("away")
+                    val histObj = root.safeObj("history")
+                    val probsObj = root.safeObj("probabilities")
+                    val xgObj = root.safeObj("expectedGoals")
+                    val exactArrFlat = root.safeArr("exactScores")
+                    val hNode = histObj?.safeObj("home")
+                    val aNode = histObj?.safeObj("away")
                     if (hNode == null || aNode == null) {
                         return AnalysisFetchResult(null, "Réponse incomplète du serveur (données d'analyse manquantes).")
                     }
 
-                    val mObj = root.getAsJsonObject("match")
+                    val mObj = root.safeObj("match")
                     val hId = mObj?.get("homeTeamId")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asLong ?: -1L
                     val aId = mObj?.get("awayTeamId")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asLong ?: -1L
-                    val hMatchesJson = hNode.getAsJsonArray("matches")?.mapNotNull { el ->
+                    val hMatchesJson = hNode.safeArr("matches")?.mapNotNull { el ->
                         if (el.isJsonObject) el.asJsonObject else null
                     } ?: emptyList()
-                    val aMatchesJson = aNode.getAsJsonArray("matches")?.mapNotNull { el ->
+                    val aMatchesJson = aNode.safeArr("matches")?.mapNotNull { el ->
                         if (el.isJsonObject) el.asJsonObject else null
                     } ?: emptyList()
                     val homeFormFlat = computeTeamLast5Form(hId, sub.homeTeam, hMatchesJson)
@@ -1496,14 +1505,14 @@ class PronoRepository {
                     return AnalysisFetchResult(detailFlat, null)
                 }
 
-                val matchMeta = root.getAsJsonObject("match")
-                val metaHome = matchMeta?.getAsJsonObject("homeTeam")?.let { h ->
+                val matchMeta = root.safeObj("match")
+                val metaHome = matchMeta?.safeObj("homeTeam")?.let { h ->
                     h.get("shortName")?.takeIf { !it.isJsonNull }?.asString ?: h.get("name")?.takeIf { !it.isJsonNull }?.asString
                 } ?: sub.homeTeam
-                val metaAway = matchMeta?.getAsJsonObject("awayTeam")?.let { aw ->
+                val metaAway = matchMeta?.safeObj("awayTeam")?.let { aw ->
                     aw.get("shortName")?.takeIf { !it.isJsonNull }?.asString ?: aw.get("name")?.takeIf { !it.isJsonNull }?.asString
                 } ?: sub.awayTeam
-                val metaComp = matchMeta?.getAsJsonObject("competition")?.get("name")?.takeIf { !it.isJsonNull }?.asString
+                val metaComp = matchMeta?.safeObj("competition")?.get("name")?.takeIf { !it.isJsonNull }?.asString
                     ?: sub.league
                 val metaUtc = matchMeta?.get("utcDate")?.takeIf { !it.isJsonNull }?.asString?.let { formatMatchDateTimeOuaga(it) }
                     ?: ticket.dateDisplay
@@ -1572,13 +1581,13 @@ class PronoRepository {
         fallbackConf: Int
     ): MatchAnalysisDetail? {
         val insufficient = a.get("insufficientData")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asBoolean ?: false
-        val homeForm = parseTeamFormFromJson(a.getAsJsonObject("homeForm"))
-        val awayForm = parseTeamFormFromJson(a.getAsJsonObject("awayForm"))
+        val homeForm = parseTeamFormFromJson(a.safeObj("homeForm"))
+        val awayForm = parseTeamFormFromJson(a.safeObj("awayForm"))
         val matchId = a.get("matchId")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: fallbackMatchId
         val matchName = a.get("matchName")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: fallbackMatchName
         val comp = a.get("competition")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: fallbackComp
         val utc = a.get("utcDate")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: fallbackUtc
-        val cornersNote = a.getAsJsonObject("cornersData")?.get("note")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString
+        val cornersNote = a.safeObj("cornersData")?.get("note")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString
             ?: "Corners, possession et compositions non fournis par football-data.org v4 (jamais inventés)."
 
         if (insufficient) {
@@ -1607,20 +1616,20 @@ class PronoRepository {
             )
         }
 
-        val params = a.getAsJsonObject("poissonParameters")
-        val probs = a.getAsJsonObject("probabilities")
-        val dc = a.getAsJsonObject("doubleChance")
-        val tact = a.getAsJsonObject("tacticalRatings")
-        val hTact = tact?.getAsJsonObject("home")
-        val aTact = tact?.getAsJsonObject("away")
-        val ht = a.getAsJsonObject("halfTimePrediction")
-        val goals = a.getAsJsonObject("goalsEstimation")
-        val exactArr = a.getAsJsonArray("exactScoresEstimated")
+        val params = a.safeObj("poissonParameters")
+        val probs = a.safeObj("probabilities")
+        val dc = a.safeObj("doubleChance")
+        val tact = a.safeObj("tacticalRatings")
+        val hTact = tact?.safeObj("home")
+        val aTact = tact?.safeObj("away")
+        val ht = a.safeObj("halfTimePrediction")
+        val goals = a.safeObj("goalsEstimation")
+        val exactArr = a.safeArr("exactScoresEstimated")
 
         if (probs != null && dc != null && hTact != null && aTact != null && exactArr != null && exactArr.size() >= 1) {
             val exactList = mutableListOf<ExactScoreProb>()
             exactArr.forEach { el ->
-                val o = el.asJsonObject
+                val o = el.safeAsObj() ?: return@forEach
                 exactList.add(ExactScoreProb(o.get("score")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: "-", o.get("probability")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: "-"))
             }
 
@@ -1653,16 +1662,16 @@ class PronoRepository {
                 prob1 = parsePctDouble(probs.get("homeWin")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString),
                 probX = parsePctDouble(probs.get("draw")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString),
                 prob2 = parsePctDouble(probs.get("awayWin")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString),
-                prob1X = parsePctDouble(dc.getAsJsonObject("choice1X")?.get("estimatedProbability")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString),
-                probX2 = parsePctDouble(dc.getAsJsonObject("choiceX2")?.get("estimatedProbability")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString),
-                prob12 = parsePctDouble(dc.getAsJsonObject("choice12")?.get("estimatedProbability")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString),
+                prob1X = parsePctDouble(dc.safeObj("choice1X")?.get("estimatedProbability")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString),
+                probX2 = parsePctDouble(dc.safeObj("choiceX2")?.get("estimatedProbability")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString),
+                prob12 = parsePctDouble(dc.safeObj("choice12")?.get("estimatedProbability")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString),
                 exactScores = exactList,
                 halfTimePrediction = ht?.get("prediction")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: "Données insuffisantes",
                 halfTimeSourceNote = ht?.get("sourceNote")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: "Données insuffisantes : scores officiels score.halfTime indisponibles.",
                 halfTimeAvailable = ht?.get("available")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asBoolean == true,
                 halfTimeSummaryText = run {
                     val htAvail = ht?.get("available")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asBoolean == true
-                    val hp = ht?.getAsJsonObject("probabilities")
+                    val hp = ht?.safeObj("probabilities")
                     if (!htAvail || hp == null) ""
                     else buildString {
                         val htHome = hp.get("home")?.takeIf { !it.isJsonNull }?.asString ?: "N/D"
@@ -1676,9 +1685,9 @@ class PronoRepository {
                         val htBn = hp.get("bttsNo")?.takeIf { !it.isJsonNull }?.asString ?: "N/D"
                         val htBsum = hp.get("bttsSumCheckPct")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asDouble ?: 100.0
                         val htExp = ht?.get("expectedGoalsTotal")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asDouble
-                        val htTa = ht?.getAsJsonObject("teamAverages")
-                        val htHa = htTa?.getAsJsonObject("home")
-                        val htAa = htTa?.getAsJsonObject("away")
+                        val htTa = ht?.safeObj("teamAverages")
+                        val htHa = htTa?.safeObj("home")
+                        val htAa = htTa?.safeObj("away")
                         if (htHa != null && htAa != null) {
                             val hhF = htHa.get("avgFor")?.takeIf { !it.isJsonNull }?.asDouble ?: 0.0
                             val hhA = htHa.get("avgAgainst")?.takeIf { !it.isJsonNull }?.asDouble ?: 0.0
@@ -1689,24 +1698,24 @@ class PronoRepository {
                             appendLine("• Moy. buts 1ère MT : Dom BP $hhF / BC $hhA (${hhN}M) | Ext BP $haF / BC $haA (${haN}M)")
                         }
                         appendLine("• 1 / N / 2 (1ère MT) : 1 = $htHome | N = $htDraw | 2 = $htAway")
-                        val htDcObj = ht?.getAsJsonObject("doubleChance")
-                        val ht1X = htDcObj?.getAsJsonObject("choice1X")?.get("estimatedProbability")?.takeIf { !it.isJsonNull }?.asString
-                        val htX2 = htDcObj?.getAsJsonObject("choiceX2")?.get("estimatedProbability")?.takeIf { !it.isJsonNull }?.asString
-                        val ht12 = htDcObj?.getAsJsonObject("choice12")?.get("estimatedProbability")?.takeIf { !it.isJsonNull }?.asString
+                        val htDcObj = ht?.safeObj("doubleChance")
+                        val ht1X = htDcObj?.safeObj("choice1X")?.get("estimatedProbability")?.takeIf { !it.isJsonNull }?.asString
+                        val htX2 = htDcObj?.safeObj("choiceX2")?.get("estimatedProbability")?.takeIf { !it.isJsonNull }?.asString
+                        val ht12 = htDcObj?.safeObj("choice12")?.get("estimatedProbability")?.takeIf { !it.isJsonNull }?.asString
                         if (!ht1X.isNullOrBlank() && !htX2.isNullOrBlank() && !ht12.isNullOrBlank()) {
                             appendLine("• Double chance 1ère MT : 1X = $ht1X | X2 = $htX2 | 12 = $ht12")
                         }
                         if (htExp != null) appendLine("• Total buts attendu 1ère MT : " + String.format(Locale.US, "%.2f", htExp))
-                        val htGoalObj = ht?.getAsJsonObject("goalInFirstHalf")
+                        val htGoalObj = ht?.safeObj("goalInFirstHalf")
                         val gYes = htGoalObj?.get("yes")?.takeIf { !it.isJsonNull }?.asString ?: htO05
                         val gNo = htGoalObj?.get("no")?.takeIf { !it.isJsonNull }?.asString ?: htU05
                         appendLine("• But 1ère MT : OUI = $gYes  |  NON = $gNo")
                         appendLine("• Plus de 0,5 but : $htO05  |  Moins de 0,5 but : $htU05")
                         appendLine("• Plus de 1,5 but : $htO15  |  Moins de 1,5 but : $htU15")
                         appendLine("• BTTS 1ère MT : OUI = $htBy  |  NON = $htBn  (OUI+NON=" + String.format(Locale.US, "%.1f", htBsum) + "%)")
-                        val htTeamAn = ht?.getAsJsonObject("teamAnalysis")
-                        val tHome = htTeamAn?.getAsJsonObject("home")
-                        val tAway = htTeamAn?.getAsJsonObject("away")
+                        val htTeamAn = ht?.safeObj("teamAnalysis")
+                        val tHome = htTeamAn?.safeObj("home")
+                        val tAway = htTeamAn?.safeObj("away")
                         if (tHome != null && tAway != null) {
                             appendLine("• Analyse séparée des 2 équipes (1ère MT) :")
                             val hn = tHome.get("teamName")?.takeIf { !it.isJsonNull }?.asString ?: "Domicile"
@@ -1720,15 +1729,15 @@ class PronoRepository {
                             appendLine("  - $hn : Marquer 1MT " + String.format(Locale.US, "%.1f", hsc) + "% | CS " + String.format(Locale.US, "%.1f", hcs) + "%${if (hsm.isNotBlank()) " • $hsm" else ""}")
                             appendLine("  - $an : Marquer 1MT " + String.format(Locale.US, "%.1f", asc) + "% | CS " + String.format(Locale.US, "%.1f", acs) + "%${if (asm.isNotBlank()) " • $asm" else ""}")
                         }
-                        val htRecent = ht?.getAsJsonObject("recentStats")
-                        val htRecHome = htRecent?.getAsJsonArray("home")
-                        val htRecAway = htRecent?.getAsJsonArray("away")
+                        val htRecent = ht?.safeObj("recentStats")
+                        val htRecHome = htRecent?.safeArr("home")
+                        val htRecAway = htRecent?.safeArr("away")
                         if ((htRecHome != null && htRecHome.size() > 0) || (htRecAway != null && htRecAway.size() > 0)) {
                             appendLine("• Scores récents 1ère MT (score.halfTime officiel) :")
                             if (htRecHome != null && htRecHome.size() > 0) {
                                 val items = mutableListOf<String>()
                                 for (i in 0 until minOf(5, htRecHome.size())) {
-                                    val r = htRecHome[i].asJsonObject
+                                    val r = htRecHome[i].safeAsObj() ?: continue
                                     val d = r.get("dateDisplay")?.takeIf { !it.isJsonNull }?.asString ?: "--/--"
                                     val sc = r.get("scoreHT")?.takeIf { !it.isJsonNull }?.asString ?: "-"
                                     val o = r.get("outcomeHT")?.takeIf { !it.isJsonNull }?.asString ?: "-"
@@ -1739,7 +1748,7 @@ class PronoRepository {
                             if (htRecAway != null && htRecAway.size() > 0) {
                                 val items = mutableListOf<String>()
                                 for (i in 0 until minOf(5, htRecAway.size())) {
-                                    val r = htRecAway[i].asJsonObject
+                                    val r = htRecAway[i].safeAsObj() ?: continue
                                     val d = r.get("dateDisplay")?.takeIf { !it.isJsonNull }?.asString ?: "--/--"
                                     val sc = r.get("scoreHT")?.takeIf { !it.isJsonNull }?.asString ?: "-"
                                     val o = r.get("outcomeHT")?.takeIf { !it.isJsonNull }?.asString ?: "-"
@@ -1748,11 +1757,11 @@ class PronoRepository {
                                 appendLine("  - Ext (${htRecAway.size()}M) : " + items.joinToString(" • "))
                             }
                         }
-                        val htScores = ht?.getAsJsonArray("exactScores")
+                        val htScores = ht?.safeArr("exactScores")
                         if (htScores != null && htScores.size() > 0) {
                             appendLine("• 3 scores exacts estimés à la mi-temps :")
                             for (i in 0 until minOf(3, htScores.size())) {
-                                val so = htScores[i].asJsonObject
+                                val so = htScores[i].safeAsObj() ?: continue
                                 val scStr = so.get("score")?.takeIf { !it.isJsonNull }?.asString ?: "-"
                                 val pStr = so.get("probability")?.takeIf { !it.isJsonNull }?.asString ?: "-"
                                 append("  #" + (i + 1) + "  $scStr ($pStr)")
@@ -1779,14 +1788,14 @@ class PronoRepository {
                 expectedTotalGoals = goals?.get("expectedTotalGoals")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asDouble ?: (parsedLambdaHome + parsedLambdaAway),
                 mostLikelyGoalsRange = goals?.get("mostLikelyGoalsRange")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: "",
                 mostLikelyGoalsRangePct = parsePctDouble(goals?.get("mostLikelyGoalsRangePct")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString),
-                cornersAvailable = a.getAsJsonObject("cornersData")?.get("available")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asBoolean == true,
-                cornersReliability = a.getAsJsonObject("cornersData")?.get("reliability")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: "Indisponible",
-                cornersSource = a.getAsJsonObject("cornersData")?.get("source")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: "football-data.org API V4",
-                cornersUpdatedAtUtc = a.getAsJsonObject("cornersData")?.get("updatedAtUtc")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: "",
+                cornersAvailable = a.safeObj("cornersData")?.get("available")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asBoolean == true,
+                cornersReliability = a.safeObj("cornersData")?.get("reliability")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: "Indisponible",
+                cornersSource = a.safeObj("cornersData")?.get("source")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: "football-data.org API V4",
+                cornersUpdatedAtUtc = a.safeObj("cornersData")?.get("updatedAtUtc")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: "",
                 cornersTeamAveragesText = run {
-                    val ta = a.getAsJsonObject("cornersData")?.getAsJsonObject("teamAverages")
-                    val hObj = ta?.getAsJsonObject("home")
-                    val aObj = ta?.getAsJsonObject("away")
+                    val ta = a.safeObj("cornersData")?.safeObj("teamAverages")
+                    val hObj = ta?.safeObj("home")
+                    val aObj = ta?.safeObj("away")
                     if (hObj != null && aObj != null) {
                         val hFor = hObj.get("avgFor")?.takeIf { !it.isJsonNull }?.asDouble ?: 0.0
                         val hAg = hObj.get("avgAgainst")?.takeIf { !it.isJsonNull }?.asDouble
@@ -1816,11 +1825,11 @@ class PronoRepository {
                     } else ""
                 },
                 cornersSummaryText = run {
-                    val cd = a.getAsJsonObject("cornersData")
-                    val linesArr = cd?.getAsJsonArray("overUnderLines")
-                    val reqArr = cd?.getAsJsonArray("requestedMarkets")
+                    val cd = a.safeObj("cornersData")
+                    val linesArr = cd?.safeArr("overUnderLines")
+                    val reqArr = cd?.safeArr("requestedMarkets")
                     if (cd?.get("available")?.takeIf { !it.isJsonNull }?.asBoolean == true && linesArr != null && linesArr.size() > 0) {
-                        val exp = cd.getAsJsonObject("expectedCorners")
+                        val exp = cd.safeObj("expectedCorners")
                         val hC = exp?.get("home")?.takeIf { !it.isJsonNull }?.asDouble ?: 0.0
                         val aC = exp?.get("away")?.takeIf { !it.isJsonNull }?.asDouble ?: 0.0
                         val tC = exp?.get("total")?.takeIf { !it.isJsonNull }?.asDouble ?: 0.0
@@ -1841,12 +1850,12 @@ class PronoRepository {
                                 val un = lo.get("underPct")?.takeIf { !it.isJsonNull }?.asDouble ?: 0.0
                                 appendLine("  Seuil $ln : Over ${String.format(Locale.US, "%.1f", ov)}%  |  Under ${String.format(Locale.US, "%.1f", un)}%")
                             }
-                            val fhc = cd.getAsJsonObject("firstHalfCorners")
+                            val fhc = cd.safeObj("firstHalfCorners")
                             val fhcLabel = fhc?.get("statusLabel")?.takeIf { !it.isJsonNull }?.asString ?: "Données insuffisantes"
                             appendLine("• Corners 1ère MT : $fhcLabel")
                             val relExp = cd.get("reliabilityExplanation")?.takeIf { !it.isJsonNull }?.asString ?: ""
                             if (relExp.isNotBlank()) appendLine("• Explication confiance : $relExp")
-                            val dist = cd.getAsJsonObject("dataDistinction")
+                            val dist = cd.safeObj("dataDistinction")
                             val offStr = dist?.get("official")?.takeIf { !it.isJsonNull }?.asString ?: ""
                             val estStr = dist?.get("estimated")?.takeIf { !it.isJsonNull }?.asString ?: ""
                             if (offStr.isNotBlank()) appendLine("• Statistiques officielles : $offStr")
@@ -1854,12 +1863,12 @@ class PronoRepository {
                         }.trim()
                     } else ""
                 },
-                confidencePercent = a.getAsJsonObject("confidence")?.get("percentage")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asInt ?: fallbackConf,
+                confidencePercent = a.safeObj("confidence")?.get("percentage")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asInt ?: fallbackConf,
                 cornersNote = cornersNote,
                 source = a.get("source")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: "football-data.org V4",
                 updatedAtUtc = a.get("updatedAtUtc")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: formatCurrentTimeGmtOuaga(),
-                confidenceLabel = a.getAsJsonObject("confidence")?.get("label")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: "Indice qualité données",
-                confidenceBreakdownText = a.getAsJsonObject("confidence")?.getAsJsonObject("breakdown")?.let { bd ->
+                confidenceLabel = a.safeObj("confidence")?.get("label")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: "Indice qualité données",
+                confidenceBreakdownText = a.safeObj("confidence")?.safeObj("breakdown")?.let { bd ->
                     "Disponibilité ${bd.get("dataAvailability")?.asInt ?: 0}/30 • Qualité 5M ${bd.get("historyQuality")?.asInt ?: 0}/30 • Cohérence ${bd.get("statisticalConsistency")?.asInt ?: 0}/20 • Fraîcheur ${bd.get("dataFreshness")?.asInt ?: 0}/20"
                 } ?: "",
                 maxGoalsGrid = params?.get("maxGoalsGrid")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asInt ?: 12,
@@ -1871,10 +1880,10 @@ class PronoRepository {
         // Format 2 (Render compact /api/analyses & /api/analyses/:id) :
         // expectedGoals, probabilities {"1","N","2","1X","X2","12","over15","over25","bothTeamsToScore"}, form.home/away, sample, exactScores
         val availableFlag = a.get("available")?.takeIf { !it.isJsonNull }?.asBoolean
-        val sampleObj = a.getAsJsonObject("sample")
+        val sampleObj = a.safeObj("sample")
         val sampleHome = sampleObj?.get("home")?.takeIf { !it.isJsonNull }?.asInt ?: 0
         val sampleAway = sampleObj?.get("away")?.takeIf { !it.isJsonNull }?.asInt ?: 0
-        val formObj = a.getAsJsonObject("form")
+        val formObj = a.safeObj("form")
 
         fun parseCompactTeamForm(node: JsonObject?, sampleFallback: Int): TeamForm {
             val cnt = node?.get("matches")?.takeIf { !it.isJsonNull }?.asInt ?: sampleFallback
@@ -1904,7 +1913,7 @@ class PronoRepository {
                     listOf("Synthèse $cnt dernier(s) match(s) FINISHED : $gf BP / $ga BC (moy ${String.format(Locale.US, "%.2f", avgGf)} / ${String.format(Locale.US, "%.2f", avgGa)})")
                 } else emptyList(),
                 formResults = buildList {
-                    node?.getAsJsonArray("formResults")?.forEach { el ->
+                    node?.safeArr("formResults")?.forEach { el ->
                         if (!el.isJsonNull && el.isJsonPrimitive) add(el.asString)
                     }
                 },
@@ -1923,11 +1932,11 @@ class PronoRepository {
             )
         }
 
-        val compactHomeForm = if (formObj?.getAsJsonObject("home") != null || sampleHome > 0) {
-            parseCompactTeamForm(formObj?.getAsJsonObject("home"), sampleHome)
+        val compactHomeForm = if (formObj?.safeObj("home") != null || sampleHome > 0) {
+            parseCompactTeamForm(formObj?.safeObj("home"), sampleHome)
         } else homeForm
-        val compactAwayForm = if (formObj?.getAsJsonObject("away") != null || sampleAway > 0) {
-            parseCompactTeamForm(formObj?.getAsJsonObject("away"), sampleAway)
+        val compactAwayForm = if (formObj?.safeObj("away") != null || sampleAway > 0) {
+            parseCompactTeamForm(formObj?.safeObj("away"), sampleAway)
         } else awayForm
 
         if (availableFlag == false || (probs == null && sampleObj != null && (compactHomeForm.count < 2 || compactAwayForm.count < 2))) {
@@ -1957,15 +1966,15 @@ class PronoRepository {
             )
         }
 
-        val xgObj = a.getAsJsonObject("expectedGoals")
-        val compactScoresArr = a.getAsJsonArray("exactScores")
+        val xgObj = a.safeObj("expectedGoals")
+        val compactScoresArr = a.safeArr("exactScores")
         if (probs != null && xgObj != null) {
             fun readCompactProb(key: String): Double {
                 val el = probs.get(key) ?: return 0.0
                 if (el.isJsonNull) return 0.0
                 return try {
                     if (el.isJsonPrimitive && el.asJsonPrimitive.isNumber) el.asDouble
-                    else parsePctDouble(el.asString)
+                    else parsePctDouble(el.safeAsStr())
                 } catch (_: Exception) { 0.0 }
             }
             val p1 = readCompactProb("1")
@@ -1981,7 +1990,7 @@ class PronoRepository {
             val exactListCompact = mutableListOf<ExactScoreProb>()
             compactScoresArr?.forEach { el ->
                 if (!el.isJsonObject) return@forEach
-                val o = el.asJsonObject
+                val o = el.safeAsObj() ?: return@forEach
                 val rawScore = o.get("score")?.takeIf { !it.isJsonNull }?.asString ?: "-"
                 val formattedScore = if (rawScore.contains("-") && !rawScore.contains(" - ")) {
                     rawScore.replace("-", " - ")
@@ -2090,10 +2099,15 @@ class PronoRepository {
 
         val result = try {
             executeLoadUpcomingAndAnalyses(forceRefresh)
+        } catch (e: java.io.IOException) {
+            RepositoryLoadResult(
+                tickets = emptyList(),
+                errorMessage = "Serveur Render indisponible ou connexion coupée : ${e.message ?: "Erreur réseau"}"
+            )
         } catch (e: Exception) {
             RepositoryLoadResult(
                 tickets = emptyList(),
-                errorMessage = "Impossible de joindre le serveur Render : ${e.message ?: "Erreur réseau"}"
+                errorMessage = "Erreur de lecture JSON reçu de Render : ${e.message ?: e.javaClass.simpleName}"
             )
         } finally {
             synchronized(upcomingLock) {
@@ -2161,7 +2175,7 @@ class PronoRepository {
                     } else {
                         for (el in upArr) {
                             if (!el.isJsonObject) continue
-                            val obj = el.asJsonObject
+                            val obj = el.safeAsObj() ?: continue
                             if (!isValidMatchJson(obj)) continue
                             addDeduplicatedMatch(mergedById, idByFixtureKey, obj)
                         }
@@ -2187,7 +2201,7 @@ class PronoRepository {
                         val todayArr = extractArraySafe(todayJson, "matches") ?: JsonArray()
                         for (el in todayArr) {
                             if (!el.isJsonObject) continue
-                            val obj = el.asJsonObject
+                            val obj = el.safeAsObj() ?: continue
                             if (!isValidMatchJson(obj)) continue
                             val objDateKey = obj.get("ouagaDateKey")?.takeIf { !it.isJsonNull }?.asString
                                 ?.takeIf { it.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) }
@@ -2242,7 +2256,7 @@ class PronoRepository {
                         val anArr = extractArraySafe(anJson, "analyses") ?: JsonArray()
                         for (el in anArr) {
                             if (!el.isJsonObject) continue
-                            val aObj = el.asJsonObject
+                            val aObj = el.safeAsObj() ?: continue
                             val mId = aObj.get("matchId")?.takeIf { !it.isJsonNull }?.asString
                             if (!mId.isNullOrBlank()) {
                                 serverAnalysesByMatch[mId] = aObj
@@ -2252,8 +2266,8 @@ class PronoRepository {
                             val bulkMatchesArr = extractArraySafe(anJson, "matches") ?: JsonArray()
                             for (el in bulkMatchesArr) {
                                 if (!el.isJsonObject) continue
-                                val mObj = el.asJsonObject
-                                val nestedAnalysis = mObj.getAsJsonObject("analysis") ?: continue
+                                val mObj = el.safeAsObj() ?: continue
+                                val nestedAnalysis = mObj.safeObj("analysis") ?: continue
                                 val mId = nestedAnalysis.get("matchId")?.takeIf { !it.isJsonNull }?.asString
                                     ?: mObj.get("id")?.takeIf { !it.isJsonNull }?.asString
                                 if (!mId.isNullOrBlank()) {
@@ -2292,7 +2306,7 @@ class PronoRepository {
                     val histArr = extractArraySafe(histJson, "matches") ?: JsonArray()
                     for (el in histArr) {
                         if (!el.isJsonObject) continue
-                        val obj = el.asJsonObject
+                        val obj = el.safeAsObj() ?: continue
                         if (obj.get("status")?.takeIf { !it.isJsonNull }?.asString == "FINISHED") {
                             finishedMatches.add(obj)
                         }
@@ -2310,7 +2324,7 @@ class PronoRepository {
         for (i in 0 until matchesArray.size()) {
             val el = matchesArray[i]
             if (!el.isJsonObject) continue
-            val m = el.asJsonObject
+            val m = el.safeAsObj() ?: continue
             val idStr = m.get("id")?.takeIf { !it.isJsonNull }?.asString ?: "m_$i"
             val rawUtc = m.get("utcDate")?.takeIf { !it.isJsonNull }?.asString
             val formattedDate = formatMatchDateTimeOuaga(rawUtc)
@@ -2321,7 +2335,14 @@ class PronoRepository {
             val statusStr = mapMatchStatusLabel(m.get("status")?.takeIf { !it.isJsonNull }?.asString)
             val compObj = m.get("competition")?.takeIf { it.isJsonObject }?.asJsonObject
             val compName = compObj?.get("name")?.takeIf { !it.isJsonNull }?.asString ?: "Compétition Officielle"
-            val compEmblem = compObj?.get("emblem")?.takeIf { !it.isJsonNull }?.asString
+            val compEmblem = sanitizeHttpsUrl(compObj?.get("emblem")?.takeIf { !it.isJsonNull }?.asString)
+            val areaObj = m.get("area")?.takeIf { it.isJsonObject }?.asJsonObject
+            val areaName = areaObj?.get("name")?.takeIf { !it.isJsonNull }?.asString ?: ""
+            val areaFlag = sanitizeHttpsUrl(areaObj?.get("flag")?.takeIf { !it.isJsonNull }?.asString)
+            val venueName = m.get("venue")?.takeIf { !it.isJsonNull }?.asString?.trim().orEmpty()
+            val stadiumImgUrl = sanitizeHttpsUrl(m.get("stadiumImageUrl")?.takeIf { !it.isJsonNull }?.asString)
+            val homePlayerImgUrl = sanitizeHttpsUrl(m.get("homePlayerImageUrl")?.takeIf { !it.isJsonNull }?.asString)
+            val awayPlayerImgUrl = sanitizeHttpsUrl(m.get("awayPlayerImageUrl")?.takeIf { !it.isJsonNull }?.asString)
             val homeObj = m.get("homeTeam")?.takeIf { it.isJsonObject }?.asJsonObject
             val awayObj = m.get("awayTeam")?.takeIf { it.isJsonObject }?.asJsonObject
             val homeId = homeObj?.get("id")?.takeIf { !it.isJsonNull }?.asLong ?: -1L
@@ -2330,16 +2351,21 @@ class PronoRepository {
                 ?: homeObj?.get("name")?.takeIf { !it.isJsonNull }?.asString ?: "Domicile"
             val awayName = awayObj?.get("shortName")?.takeIf { !it.isJsonNull }?.asString
                 ?: awayObj?.get("name")?.takeIf { !it.isJsonNull }?.asString ?: "Extérieur"
-            val homeCrest = homeObj?.get("crest")?.takeIf { !it.isJsonNull }?.asString
-            val awayCrest = awayObj?.get("crest")?.takeIf { !it.isJsonNull }?.asString
-            val ftScoreObj = m.getAsJsonObject("score")?.getAsJsonObject("fullTime")
-            val ftHomeEl = ftScoreObj?.get("home")
-            val ftAwayEl = ftScoreObj?.get("away")
-            val scoreStr = if (ftHomeEl != null && ftAwayEl != null && !ftHomeEl.isJsonNull && !ftAwayEl.isJsonNull) {
-                "${ftHomeEl.asInt} - ${ftAwayEl.asInt}"
+            val homeCrest = sanitizeHttpsUrl(homeObj?.get("crest")?.takeIf { !it.isJsonNull }?.asString)
+            val awayCrest = sanitizeHttpsUrl(awayObj?.get("crest")?.takeIf { !it.isJsonNull }?.asString)
+            val scoreObj = m.get("score")?.takeIf { it.isJsonObject }?.asJsonObject
+            val ftScoreObj = scoreObj?.get("fullTime")?.takeIf { it.isJsonObject }?.asJsonObject
+            val ftHome = ftScoreObj?.get("home")?.takeIf { !it.isJsonNull }?.asInt
+            val ftAway = ftScoreObj?.get("away")?.takeIf { !it.isJsonNull }?.asInt
+            val scoreStr = if (ftHome != null && ftAway != null) {
+                "$ftHome - $ftAway"
             } else {
                 "VS"
             }
+            val htScoreObj = scoreObj?.get("halfTime")?.takeIf { it.isJsonObject }?.asJsonObject
+            val htHome = htScoreObj?.get("home")?.takeIf { !it.isJsonNull }?.asInt
+            val htAway = htScoreObj?.get("away")?.takeIf { !it.isJsonNull }?.asInt
+            val htScoreStr = if (htHome != null && htAway != null) "MT $htHome - $htAway" else ""
             teamMap[idStr] = Pair(homeId, awayId)
 
             val serverObj = serverAnalysesByMatch[idStr]
@@ -2350,21 +2376,55 @@ class PronoRepository {
             var hasAnalysis5m = false
             var autoMatchAnalysis: MatchAnalysis? = null
             var ticketCornersAvailable = false
+            var prono1N2Text = "1N2 • —"
+            var pronoDcText = "DC • —"
+            var pronoOuText = "+2.5 • —"
+            var pronoBttsText = "BTTS • —"
+            var pronoCornersText = "INDISP."
 
             if (serverObj != null) {
-                val parsedBulk = parseServerAnalysisDetail(
-                    a = serverObj,
-                    fallbackMatchId = idStr,
-                    fallbackMatchName = "$homeName vs $awayName",
-                    fallbackComp = compName,
-                    fallbackUtc = formattedDate,
-                    fallbackConf = 60
-                )
+                val parsedBulk = try {
+                    parseServerAnalysisDetail(
+                        a = serverObj,
+                        fallbackMatchId = idStr,
+                        fallbackMatchName = "$homeName vs $awayName",
+                        fallbackComp = compName,
+                        fallbackUtc = formattedDate,
+                        fallbackConf = 60
+                    )
+                } catch (_: Exception) {
+                    null
+                }
                 if (parsedBulk != null && !parsedBulk.insufficientData) {
                     analysisCache[idStr] = CachedAnalysisEntry(parsedBulk, System.currentTimeMillis())
                     hasAnalysis5m = true
                     autoMatchAnalysis = parsedBulk.matchAnalysis
                     ticketCornersAvailable = parsedBulk.cornersAvailable
+                    prono1N2Text = when {
+                        parsedBulk.prob1 >= parsedBulk.probX && parsedBulk.prob1 >= parsedBulk.prob2 -> "1 (${parsedBulk.prob1.roundToInt()}%)"
+                        parsedBulk.prob2 >= parsedBulk.prob1 && parsedBulk.prob2 >= parsedBulk.probX -> "2 (${parsedBulk.prob2.roundToInt()}%)"
+                        else -> "N (${parsedBulk.probX.roundToInt()}%)"
+                    }
+                    pronoDcText = if (parsedBulk.prob1X >= parsedBulk.probX2) {
+                        "1X (${parsedBulk.prob1X.roundToInt()}%)"
+                    } else {
+                        "X2 (${parsedBulk.probX2.roundToInt()}%)"
+                    }
+                    pronoOuText = if (parsedBulk.over25Pct >= 50.0) {
+                        "+2.5 (${parsedBulk.over25Pct.roundToInt()}%)"
+                    } else {
+                        "-2.5 (${(100.0 - parsedBulk.over25Pct).coerceIn(0.0, 100.0).roundToInt()}%)"
+                    }
+                    pronoBttsText = if (parsedBulk.bttsPct >= 50.0) {
+                        "OUI (${parsedBulk.bttsPct.roundToInt()}%)"
+                    } else {
+                        "NON (${(100.0 - parsedBulk.bttsPct).coerceIn(0.0, 100.0).roundToInt()}%)"
+                    }
+                    pronoCornersText = if (parsedBulk.cornersAvailable && parsedBulk.cornersSummaryText.isNotBlank()) {
+                        parsedBulk.cornersSummaryText.lineSequence().firstOrNull()?.take(14).orEmpty().ifBlank { "VIP OK" }
+                    } else {
+                        "INDISP."
+                    }
                     val topScore = parsedBulk.exactScores.firstOrNull()?.score ?: "-"
                     val bestDcLabel = if (parsedBulk.prob1X >= parsedBulk.probX2) {
                         "Poisson 1X (${parsedBulk.prob1X}%)"
@@ -2389,6 +2449,27 @@ class PronoRepository {
                     analysisCache[idStr] = CachedAnalysisEntry(analysis, System.currentTimeMillis())
                     hasAnalysis5m = true
                     autoMatchAnalysis = analysis.matchAnalysis
+                    prono1N2Text = when {
+                        analysis.prob1 >= analysis.probX && analysis.prob1 >= analysis.prob2 -> "1 (${analysis.prob1.roundToInt()}%)"
+                        analysis.prob2 >= analysis.prob1 && analysis.prob2 >= analysis.probX -> "2 (${analysis.prob2.roundToInt()}%)"
+                        else -> "N (${analysis.probX.roundToInt()}%)"
+                    }
+                    pronoDcText = if (analysis.prob1X >= analysis.probX2) {
+                        "1X (${analysis.prob1X.roundToInt()}%)"
+                    } else {
+                        "X2 (${analysis.probX2.roundToInt()}%)"
+                    }
+                    pronoOuText = if (analysis.over25Pct >= 50.0) {
+                        "+2.5 (${analysis.over25Pct.roundToInt()}%)"
+                    } else {
+                        "-2.5 (${(100.0 - analysis.over25Pct).coerceIn(0.0, 100.0).roundToInt()}%)"
+                    }
+                    pronoBttsText = if (analysis.bttsPct >= 50.0) {
+                        "OUI (${analysis.bttsPct.roundToInt()}%)"
+                    } else {
+                        "NON (${(100.0 - analysis.bttsPct).coerceIn(0.0, 100.0).roundToInt()}%)"
+                    }
+                    pronoCornersText = "INDISP."
                     val topScore = analysis.exactScores.firstOrNull()?.score ?: "-"
                     predictionText = if (analysis.prob1X >= analysis.probX2) {
                         "Poisson 1X (${analysis.prob1X}%) • Score est. $topScore • Appuyer pour détails 5M"
@@ -2425,13 +2506,27 @@ class PronoRepository {
                     kickoffTime = kickoffStr,
                     competitionName = compName,
                     competitionEmblemUrl = compEmblem,
+                    areaName = areaName,
+                    areaFlagUrl = areaFlag,
+                    venueName = venueName,
+                    stadiumImageUrl = stadiumImgUrl,
+                    homePlayerImageUrl = homePlayerImgUrl,
+                    awayPlayerImageUrl = awayPlayerImgUrl,
                     homeTeamName = homeName,
                     awayTeamName = awayName,
                     homeCrestUrl = homeCrest,
                     awayCrestUrl = awayCrest,
                     scoreText = scoreStr,
+                    halfTimeScoreText = htScoreStr,
+                    homeScore = ftHome,
+                    awayScore = ftAway,
                     statusLabel = statusStr,
                     pronosticSummary = shortSummary,
+                    prono1N2 = prono1N2Text,
+                    pronoDoubleChance = pronoDcText,
+                    pronoOverUnder = pronoOuText,
+                    pronoBtts = pronoBttsText,
+                    pronoCorners = pronoCornersText,
                     matchAnalysis = autoMatchAnalysis,
                     cornersAvailable = ticketCornersAvailable,
                     matches = listOf(
@@ -2523,7 +2618,7 @@ class PronoRepository {
             for (i in 0 until arr.size()) {
                 val el = arr[i]
                 if (!el.isJsonObject) continue
-                val m = el.asJsonObject
+                val m = el.safeAsObj() ?: continue
                 if (m.get("status")?.takeIf { !it.isJsonNull }?.asString != "FINISHED") continue
                 val idStr = m.get("id")?.takeIf { !it.isJsonNull }?.asString ?: "hist_$i"
                 val rawHistUtc = m.get("utcDate")?.takeIf { !it.isJsonNull }?.asString
@@ -2532,19 +2627,29 @@ class PronoRepository {
                 val histKickoff = formatKickoffTimeOuaga(rawHistUtc)
                 val compObj = m.get("competition")?.takeIf { it.isJsonObject }?.asJsonObject
                 val compName = compObj?.get("name")?.takeIf { !it.isJsonNull }?.asString ?: "Compétition Officielle"
-                val compEmblem = compObj?.get("emblem")?.takeIf { !it.isJsonNull }?.asString
+                val compEmblem = sanitizeHttpsUrl(compObj?.get("emblem")?.takeIf { !it.isJsonNull }?.asString)
+                val areaObj = m.get("area")?.takeIf { it.isJsonObject }?.asJsonObject
+                val areaName = areaObj?.get("name")?.takeIf { !it.isJsonNull }?.asString ?: ""
+                val areaFlag = sanitizeHttpsUrl(areaObj?.get("flag")?.takeIf { !it.isJsonNull }?.asString)
+                val venueName = m.get("venue")?.takeIf { !it.isJsonNull }?.asString?.trim().orEmpty()
                 val homeObj = m.get("homeTeam")?.takeIf { it.isJsonObject }?.asJsonObject
                 val awayObj = m.get("awayTeam")?.takeIf { it.isJsonObject }?.asJsonObject
                 val homeName = homeObj?.get("shortName")?.takeIf { !it.isJsonNull }?.asString
                     ?: homeObj?.get("name")?.takeIf { !it.isJsonNull }?.asString ?: "Domicile"
                 val awayName = awayObj?.get("shortName")?.takeIf { !it.isJsonNull }?.asString
                     ?: awayObj?.get("name")?.takeIf { !it.isJsonNull }?.asString ?: "Extérieur"
-                val homeCrest = homeObj?.get("crest")?.takeIf { !it.isJsonNull }?.asString
-                val awayCrest = awayObj?.get("crest")?.takeIf { !it.isJsonNull }?.asString
-                val ft = m.get("score")?.takeIf { it.isJsonObject }?.asJsonObject
-                    ?.get("fullTime")?.takeIf { it.isJsonObject }?.asJsonObject
-                val hScore = ft?.get("home")?.takeIf { !it.isJsonNull }?.asInt?.toString() ?: "?"
-                val aScore = ft?.get("away")?.takeIf { !it.isJsonNull }?.asInt?.toString() ?: "?"
+                val homeCrest = sanitizeHttpsUrl(homeObj?.get("crest")?.takeIf { !it.isJsonNull }?.asString)
+                val awayCrest = sanitizeHttpsUrl(awayObj?.get("crest")?.takeIf { !it.isJsonNull }?.asString)
+                val scoreObj = m.get("score")?.takeIf { it.isJsonObject }?.asJsonObject
+                val ft = scoreObj?.get("fullTime")?.takeIf { it.isJsonObject }?.asJsonObject
+                val hScoreInt = ft?.get("home")?.takeIf { !it.isJsonNull }?.asInt
+                val aScoreInt = ft?.get("away")?.takeIf { !it.isJsonNull }?.asInt
+                val hScore = hScoreInt?.toString() ?: "?"
+                val aScore = aScoreInt?.toString() ?: "?"
+                val ht = scoreObj?.get("halfTime")?.takeIf { it.isJsonObject }?.asJsonObject
+                val htH = ht?.get("home")?.takeIf { !it.isJsonNull }?.asInt
+                val htA = ht?.get("away")?.takeIf { !it.isJsonNull }?.asInt
+                val htStr = if (htH != null && htA != null) "MT $htH - $htA" else ""
 
                 list.add(
                     PronoTicket(
@@ -2560,11 +2665,17 @@ class PronoRepository {
                         kickoffTime = histKickoff,
                         competitionName = compName,
                         competitionEmblemUrl = compEmblem,
+                        areaName = areaName,
+                        areaFlagUrl = areaFlag,
+                        venueName = venueName,
                         homeTeamName = homeName,
                         awayTeamName = awayName,
                         homeCrestUrl = homeCrest,
                         awayCrestUrl = awayCrest,
                         scoreText = "$hScore - $aScore",
+                        halfTimeScoreText = htStr,
+                        homeScore = hScoreInt,
+                        awayScore = aScoreInt,
                         statusLabel = "✓ Terminé",
                         pronosticSummary = "Score final officiel : $hScore - $aScore",
                         matches = listOf(
@@ -2616,7 +2727,7 @@ class PronoRepository {
                     EndpointCheck(ep, code, false, buildInvalidJsonErrorMessage(ep, resp))
                 } else {
                     val footballDataObj = if (ep == "/api/status" && jsonObj.get("footballData")?.isJsonObject == true) {
-                        jsonObj.getAsJsonObject("footballData")
+                        jsonObj.safeObj("footballData")
                     } else {
                         null
                     }
@@ -2804,13 +2915,13 @@ class PronoRepository {
             val (code, body) = httpGetWithAuth("/api/vip/coupons", ownerToken)
             val json = parseJsonObjectSafe(body)
             if (code in 200..299 && json != null) {
-                val couponsObj = json.getAsJsonObject("coupons")
+                val couponsObj = json.safeObj("coupons")
                 if (couponsObj == null) {
                     return@withContext Pair("", "Aucun coupon généré pour le moment.")
                 }
-                val sec = couponsObj.getAsJsonArray("securite") ?: JsonArray()
-                val duo = couponsObj.getAsJsonArray("duo") ?: JsonArray()
-                val trio = couponsObj.getAsJsonArray("trio") ?: JsonArray()
+                val sec = couponsObj.safeArr("securite") ?: JsonArray()
+                val duo = couponsObj.safeArr("duo") ?: JsonArray()
+                val trio = couponsObj.safeArr("trio") ?: JsonArray()
                 val sb = StringBuilder()
                 fun appendSection(title: String, arr: JsonArray) {
                     sb.append(title).append(" (").append(arr.size()).append(")\n")
@@ -2829,8 +2940,8 @@ class PronoRepository {
                 appendSection("🛡️ Coupon Sécurité", sec)
                 appendSection("⚡ Coupon Duo", duo)
                 appendSection("🔥 Coupon Trio", trio)
-                val cornersArr = couponsObj.getAsJsonArray("corners") ?: JsonArray()
-                val cornersVipObj = json.getAsJsonObject("cornersVip")
+                val cornersArr = couponsObj.safeArr("corners") ?: JsonArray()
+                val cornersVipObj = json.safeObj("cornersVip")
                 if (cornersArr.size() > 0) {
                     appendSection("🚩 CORNERS VIP (6.5 → 11.5)", cornersArr)
                 } else {
@@ -2838,7 +2949,7 @@ class PronoRepository {
                         ?: "DONNÉES INDISPONIBLES : aucune statistique réelle API-Football v3 disponible."
                     sb.append("🚩 CORNERS VIP (6.5 → 11.5)\n  ").append(cReason).append("\n")
                 }
-                val published = json.getAsJsonArray("publishedCoupons") ?: JsonArray()
+                val published = json.safeArr("publishedCoupons") ?: JsonArray()
                 if (published.size() > 0) {
                     sb.append("\n📢 Coupons VIP publiés par ARON73 (").append(published.size()).append(")\n")
                     published.forEach { el ->
@@ -2852,7 +2963,7 @@ class PronoRepository {
                         if (cDate.isNotBlank()) sb.append(" (").append(cDate).append(")")
                         if (cId.isNotBlank()) sb.append(" #").append(cId)
                         sb.append("\n")
-                        val cPicks = c.getAsJsonArray("picks") ?: JsonArray()
+                        val cPicks = c.safeArr("picks") ?: JsonArray()
                         cPicks.forEach { pe ->
                             val po = pe.takeIf { it.isJsonObject }?.asJsonObject ?: return@forEach
                             val mn = po.get("matchName")?.takeIf { !it.isJsonNull }?.asString ?: "-"
@@ -2912,7 +3023,7 @@ class PronoRepository {
             val (code, body) = httpGetWithAuth("/api/vip/subscriptions", ownerToken)
             val json = parseJsonObjectSafe(body) ?: JsonObject()
             if (code in 200..299 && (json.get("success")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asBoolean == true || json.get("status")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString == "OK")) {
-                val arr = json.getAsJsonArray("subscriptions") ?: JsonArray()
+                val arr = json.safeArr("subscriptions") ?: JsonArray()
                 val items = arr.mapNotNull { el -> if (el.isJsonObject) el.asJsonObject else null }
                 Pair(items, null)
             } else if (code == 404) {
@@ -2984,10 +3095,9 @@ class PronoRepository {
                     ?: Constants.OFFICIAL_PAYMENT_PHONE_DISPLAY
                 val benef = json.get("beneficiary")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString
                     ?: "DRABO ARON / DRABO73 VIP"
-                val arr = json.getAsJsonArray("methods") ?: JsonArray()
+                val arr = json.safeArr("methods") ?: JsonArray()
                 val parsedMethods = arr.mapNotNull { el ->
-                    if (!el.isJsonObject) return@mapNotNull null
-                    val o = el.asJsonObject
+                    val o = el.safeAsObj() ?: return@mapNotNull null
                     val id = o.get("id")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: return@mapNotNull null
                     val label = o.get("label")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: id
                     val mPhone = o.get("phone")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: phone
@@ -3063,7 +3173,7 @@ class PronoRepository {
                 json.get("success")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asBoolean == true ||
                     json.get("status")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString == "OK"
                 )
-            val subObj = json.getAsJsonObject("subscription")
+            val subObj = json.safeObj("subscription")
             val subId = subObj?.get("id")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString
             val refOut = subObj?.get("paymentReference")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString
                 ?: json.get("paymentReference")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString
@@ -3163,7 +3273,7 @@ class PronoRepository {
             val (code, body) = httpGetWithAuth("/api/vip/admin/users", ownerToken)
             val json = parseJsonObjectSafe(body) ?: JsonObject()
             if (code in 200..299 && (json.get("success")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asBoolean == true || json.get("status")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString == "OK")) {
-                val arr = json.getAsJsonArray("users") ?: JsonArray()
+                val arr = json.safeArr("users") ?: JsonArray()
                 val items = arr.mapNotNull { el -> if (el.isJsonObject) el.asJsonObject else null }
                 Pair(items, null)
             } else if (code == 404) {
@@ -3195,7 +3305,7 @@ class PronoRepository {
             val (code, body) = httpJsonRequest("POST", "/api/vip/admin/users", payload, ownerToken)
             val json = parseJsonObjectSafe(body) ?: JsonObject()
             val ok = code in 200..299 && (json.get("success")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asBoolean == true || json.get("status")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString == "OK")
-            val issuedCode = json.getAsJsonObject("user")?.get("code")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: json.getAsJsonObject("user")?.get("vipCode")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString
+            val issuedCode = json.safeObj("user")?.get("code")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: json.safeObj("user")?.get("vipCode")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString
             val baseMsg = json.get("message")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: "Réponse serveur (HTTP $code)"
             val fullMsg = if (ok && !issuedCode.isNullOrBlank()) "$baseMsg (Code: $issuedCode)" else baseMsg
             Pair(ok, fullMsg)
@@ -3246,7 +3356,7 @@ class PronoRepository {
             }
             val json = parseJsonObjectSafe(body)
             if (code in 200..299 && json != null) {
-                val arr = json.getAsJsonArray("publishedCoupons") ?: JsonArray()
+                val arr = json.safeArr("publishedCoupons") ?: JsonArray()
                 val items = arr.mapNotNull { el -> if (el.isJsonObject) el.asJsonObject else null }
                 Pair(items, null)
             } else {
@@ -3324,12 +3434,12 @@ class PronoRepository {
             val (code, body) = httpGet("/api/standings?competition=$cleanCode")
             val json = parseJsonObjectSafe(body)
             if (code in 200..299 && json != null && json.get("status")?.takeIf { !it.isJsonNull }?.asString == "OK") {
-                val arr = json.getAsJsonArray("table") ?: JsonArray()
+                val arr = json.safeArr("table") ?: JsonArray()
                 val rows = arr.mapNotNull { el -> if (el.isJsonObject) el.asJsonObject else null }
-                val compObj = json.getAsJsonObject("competition")
+                val compObj = json.safeObj("competition")
                 val compName = compObj?.get("name")?.takeIf { !it.isJsonNull }?.asString ?: cleanCode
                 val compCodeOut = compObj?.get("code")?.takeIf { !it.isJsonNull }?.asString ?: cleanCode
-                val seasonObj = json.getAsJsonObject("season")
+                val seasonObj = json.safeObj("season")
                 val startD = seasonObj?.get("startDate")?.takeIf { !it.isJsonNull }?.asString ?: ""
                 val endD = seasonObj?.get("endDate")?.takeIf { !it.isJsonNull }?.asString ?: ""
                 val seasonRange = if (startD.isNotBlank() && endD.isNotBlank()) "$startD → $endD" else "Saison en cours"
@@ -3427,7 +3537,7 @@ class PronoRepository {
                 val msg = json?.get("message")?.takeIf { !it.isJsonNull }?.asString ?: "Erreur serveur (HTTP $code)."
                 return@withContext Pair(emptyList(), msg)
             }
-            val arr = json.getAsJsonArray("teams") ?: JsonArray()
+            val arr = json.safeArr("teams") ?: JsonArray()
             val list = arr.mapNotNull { el -> if (el.isJsonObject) parseTeamCandidate(el.asJsonObject) else null }
             val notice = if (list.isEmpty()) json.get("message")?.takeIf { !it.isJsonNull }?.asString else null
             Pair(list, notice)
@@ -3490,8 +3600,8 @@ class PronoRepository {
             }
             val statusStr = json.get("status")?.takeIf { !it.isJsonNull }?.asString ?: "ERROR"
             if (statusStr == "AMBIGUOUS") {
-                val hArr = json.getAsJsonArray("homeCandidates") ?: JsonArray()
-                val aArr = json.getAsJsonArray("awayCandidates") ?: JsonArray()
+                val hArr = json.safeArr("homeCandidates") ?: JsonArray()
+                val aArr = json.safeArr("awayCandidates") ?: JsonArray()
                 return@withContext CustomMatchAnalysisResponse(
                     status = "AMBIGUOUS",
                     success = false,
@@ -3509,19 +3619,19 @@ class PronoRepository {
                     message = json.get("message")?.takeIf { !it.isJsonNull }?.asString ?: "Équipe introuvable ou erreur API (HTTP $code)."
                 )
             }
-            val hTeam = parseTeamCandidate(json.getAsJsonObject("homeTeam"))
-            val aTeam = parseTeamCandidate(json.getAsJsonObject("awayTeam"))
-            val an = json.getAsJsonObject("analysis")
-            val rel = json.getAsJsonObject("reliability")
-            val probs = an?.getAsJsonObject("probabilities")
-            val dc = an?.getAsJsonObject("doubleChance")
-            val goals = an?.getAsJsonObject("goalsEstimation")
-            val hf = an?.getAsJsonObject("homeForm")
-            val af = an?.getAsJsonObject("awayForm")
-            val scoresArr = an?.getAsJsonArray("exactScoresEstimated") ?: JsonArray()
+            val hTeam = parseTeamCandidate(json.safeObj("homeTeam"))
+            val aTeam = parseTeamCandidate(json.safeObj("awayTeam"))
+            val an = json.safeObj("analysis")
+            val rel = json.safeObj("reliability")
+            val probs = an?.safeObj("probabilities")
+            val dc = an?.safeObj("doubleChance")
+            val goals = an?.safeObj("goalsEstimation")
+            val hf = an?.safeObj("homeForm")
+            val af = an?.safeObj("awayForm")
+            val scoresArr = an?.safeArr("exactScoresEstimated") ?: JsonArray()
             val scoresList = scoresArr.take(3).mapNotNull { el ->
-                if (!el.isJsonObject) null else {
-                    val o = el.asJsonObject
+                val o = el.safeAsObj()
+                if (o == null) null else {
                     val sc = o.get("score")?.takeIf { !it.isJsonNull }?.asString ?: ""
                     val pr = o.get("probability")?.takeIf { !it.isJsonNull }?.asString ?: ""
                     if (sc.isNotBlank()) Pair(sc, pr) else null
@@ -3538,9 +3648,9 @@ class PronoRepository {
                 probHome = probs?.get("homeWin")?.takeIf { !it.isJsonNull }?.asString ?: "—",
                 probDraw = probs?.get("draw")?.takeIf { !it.isJsonNull }?.asString ?: "—",
                 probAway = probs?.get("awayWin")?.takeIf { !it.isJsonNull }?.asString ?: "—",
-                dc1X = dc?.getAsJsonObject("choice1X")?.get("estimatedProbability")?.takeIf { !it.isJsonNull }?.asString ?: "—",
-                dcX2 = dc?.getAsJsonObject("choiceX2")?.get("estimatedProbability")?.takeIf { !it.isJsonNull }?.asString ?: "—",
-                dc12 = dc?.getAsJsonObject("choice12")?.get("estimatedProbability")?.takeIf { !it.isJsonNull }?.asString ?: "—",
+                dc1X = dc?.safeObj("choice1X")?.get("estimatedProbability")?.takeIf { !it.isJsonNull }?.asString ?: "—",
+                dcX2 = dc?.safeObj("choiceX2")?.get("estimatedProbability")?.takeIf { !it.isJsonNull }?.asString ?: "—",
+                dc12 = dc?.safeObj("choice12")?.get("estimatedProbability")?.takeIf { !it.isJsonNull }?.asString ?: "—",
                 over15 = goals?.get("over1_5")?.takeIf { !it.isJsonNull }?.asString ?: "—",
                 over25 = goals?.get("over2_5")?.takeIf { !it.isJsonNull }?.asString ?: "—",
                 bttsYes = goals?.get("bttsYes")?.takeIf { !it.isJsonNull }?.asString ?: "—",
@@ -3552,14 +3662,14 @@ class PronoRepository {
                 awayAvgFor = af?.get("avgGoalsFor")?.takeIf { !it.isJsonNull }?.asString ?: "—",
                 awayAvgAgainst = af?.get("avgGoalsAgainst")?.takeIf { !it.isJsonNull }?.asString ?: "—",
                 awayFormText = af?.get("formString")?.takeIf { !it.isJsonNull }?.asString ?: "—",
-                cornersAvailable = an?.getAsJsonObject("cornersData")?.get("available")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asBoolean == true,
-                cornersStatusLabel = an?.getAsJsonObject("cornersData")?.get("statusLabel")?.takeIf { !it.isJsonNull }?.asString ?: "DONNÉES INDISPONIBLES",
-                cornersReliability = an?.getAsJsonObject("cornersData")?.get("reliability")?.takeIf { !it.isJsonNull }?.asString ?: "Indisponible",
+                cornersAvailable = an?.safeObj("cornersData")?.get("available")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asBoolean == true,
+                cornersStatusLabel = an?.safeObj("cornersData")?.get("statusLabel")?.takeIf { !it.isJsonNull }?.asString ?: "DONNÉES INDISPONIBLES",
+                cornersReliability = an?.safeObj("cornersData")?.get("reliability")?.takeIf { !it.isJsonNull }?.asString ?: "Indisponible",
                 expectedTotalGoals = goals?.get("expectedTotalGoals")?.takeIf { !it.isJsonNull }?.asString ?: "—",
-                halfTimeStatus = an?.getAsJsonObject("halfTimePrediction")?.get("prediction")?.takeIf { !it.isJsonNull }?.asString ?: "Données insuffisantes",
+                halfTimeStatus = an?.safeObj("halfTimePrediction")?.get("prediction")?.takeIf { !it.isJsonNull }?.asString ?: "Données insuffisantes",
                 halfTimeSummary = run {
-                    val ht = an?.getAsJsonObject("halfTimePrediction")
-                    val htProbs = ht?.getAsJsonObject("probabilities")
+                    val ht = an?.safeObj("halfTimePrediction")
+                    val htProbs = ht?.safeObj("probabilities")
                     if (ht != null && ht.get("available")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asBoolean == true && htProbs != null) {
                         val h1 = htProbs.get("home")?.takeIf { !it.isJsonNull }?.asString ?: "—"
                         val hn = htProbs.get("draw")?.takeIf { !it.isJsonNull }?.asString ?: "—"
@@ -3568,19 +3678,19 @@ class PronoRepository {
                         "1=$h1 | N=$hn | 2=$h2 | +0.5=$o05"
                     } else ""
                 },
-                cornersNote = an?.getAsJsonObject("cornersData")?.get("note")?.takeIf { !it.isJsonNull }?.asString ?: "",
+                cornersNote = an?.safeObj("cornersData")?.get("note")?.takeIf { !it.isJsonNull }?.asString ?: "",
                 cornersSummaryText = run {
-                    val cd = an?.getAsJsonObject("cornersData")
+                    val cd = an?.safeObj("cornersData")
                     if (cd != null && cd.get("available")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asBoolean == true) {
                         buildString {
-                            val exp = cd.getAsJsonObject("expectedCorners")
+                            val exp = cd.safeObj("expectedCorners")
                             if (exp != null) {
                                 val hC = exp.get("home")?.takeIf { !it.isJsonNull }?.asString ?: "—"
                                 val aC = exp.get("away")?.takeIf { !it.isJsonNull }?.asString ?: "—"
                                 val tC = exp.get("total")?.takeIf { !it.isJsonNull }?.asString ?: "—"
                                 appendLine("Corners attendus : Dom $hC | Ext $aC | Total $tC")
                             }
-                            val linesArr = cd.getAsJsonArray("overUnderLines")
+                            val linesArr = cd.safeArr("overUnderLines")
                             if (linesArr != null && linesArr.size() > 0) {
                                 linesArr.forEach { le ->
                                     val lo = le.takeIf { it.isJsonObject }?.asJsonObject ?: return@forEach
@@ -3590,14 +3700,14 @@ class PronoRepository {
                                     appendLine("  • +$lv : $ov% | -$lv : $un%")
                                 }
                             }
-                            val mc = cd.getAsJsonObject("mostCorners")
+                            val mc = cd.safeObj("mostCorners")
                             if (mc != null) {
                                 val p1 = mc.get("homeWinPct")?.takeIf { !it.isJsonNull }?.asString ?: "—"
                                 val px = mc.get("drawPct")?.takeIf { !it.isJsonNull }?.asString ?: "—"
                                 val p2 = mc.get("awayWinPct")?.takeIf { !it.isJsonNull }?.asString ?: "—"
                                 appendLine("  • Plus de corners : 1=$p1% | X=$px% | 2=$p2%")
                             }
-                            val fhc = cd.getAsJsonObject("firstHalfCorners")
+                            val fhc = cd.safeObj("firstHalfCorners")
                             val fhcLbl = fhc?.get("statusLabel")?.takeIf { !it.isJsonNull }?.asString ?: "Données insuffisantes"
                             append("  • Corners 1ère MT : $fhcLbl")
                         }.trim()

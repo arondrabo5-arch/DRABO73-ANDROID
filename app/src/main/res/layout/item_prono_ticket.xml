@@ -5,84 +5,144 @@
     android:layout_height="wrap_content"
     android:layout_marginBottom="12dp"
     android:background="@drawable/bg_card_luxury"
-    android:padding="14dp">
+    android:clipChildren="true"
+    android:clipToPadding="true"
+    android:padding="12dp">
 
-    <!-- Entête Championnat -->
-    <LinearLayout
-        android:id="@+id/layoutLeagueHeader"
+    <!-- Bannière Stade Luxe Noir & Or (image stade réelle si fournie, sinon décor officiel DRABO73) -->
+    <FrameLayout
+        android:id="@+id/layoutStadiumBanner"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="76dp"
         android:background="@color/bg_surface"
-        android:gravity="center_vertical"
-        android:orientation="horizontal"
-        android:paddingHorizontal="10dp"
-        android:paddingVertical="6dp"
         app:layout_constraintTop_toTopOf="parent">
 
         <ImageView
-            android:id="@+id/ivLeagueEmblem"
-            android:layout_width="18dp"
-            android:layout_height="18dp"
-            android:src="@drawable/ic_shield_check" />
+            android:id="@+id/ivStadiumBanner"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:contentDescription="Atmosphère stade DRABO73"
+            android:scaleType="centerCrop"
+            android:src="@drawable/bg_stadium_luxury" />
 
-        <TextView
-            android:id="@+id/tvLeagueHeader"
-            android:layout_width="0dp"
+        <View
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:background="#660B0B0D" />
+
+        <!-- Entête Championnat + Drapeau + Badge VIP/SAFE -->
+        <LinearLayout
+            android:id="@+id/layoutLeagueHeader"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginStart="8dp"
-            android:layout_weight="1"
-            android:ellipsize="end"
-            android:fontFamily="sans-serif-black"
-            android:maxLines="1"
-            android:text="Compétition Officielle"
-            android:textColor="@color/gold_bright"
-            android:textSize="12sp" />
+            android:layout_gravity="top"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="10dp"
+            android:paddingTop="8dp">
 
-        <TextView
-            android:id="@+id/tvCategoryBadge"
-            android:layout_width="wrap_content"
+            <ImageView
+                android:id="@+id/ivLeagueEmblem"
+                android:layout_width="20dp"
+                android:layout_height="20dp"
+                android:contentDescription="Logo championnat"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_crest_placeholder" />
+
+            <ImageView
+                android:id="@+id/ivAreaFlag"
+                android:layout_width="18dp"
+                android:layout_height="12dp"
+                android:layout_marginStart="5dp"
+                android:contentDescription="Drapeau pays"
+                android:scaleType="centerCrop"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/tvLeagueHeader"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="7dp"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-black"
+                android:maxLines="1"
+                android:shadowColor="#CC000000"
+                android:shadowRadius="4"
+                android:text="Compétition Officielle"
+                android:textColor="@color/gold_bright"
+                android:textSize="12sp" />
+
+            <TextView
+                android:id="@+id/tvCategoryBadge"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_vip_badge"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="3dp"
+                android:text="SAFE"
+                android:textColor="@color/gold_bright"
+                android:textSize="9.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
+
+        <!-- Bas de bannière : Date / Heure / Stade + Marque D -->
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@drawable/bg_vip_badge"
-            android:paddingHorizontal="8dp"
-            android:paddingVertical="3dp"
-            android:text="SAFE"
-            android:textColor="@color/gold_bright"
-            android:textSize="10sp"
-            android:textStyle="bold" />
-    </LinearLayout>
+            android:layout_gravity="bottom"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingHorizontal="10dp"
+            android:paddingBottom="7dp">
 
-    <!-- Horaire & Statut -->
-    <TextView
-        android:id="@+id/tvTicketDate"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="8dp"
-        android:text="football-data.org v4 • 20:45 GMT"
-        android:textColor="@color/text_secondary"
-        android:textSize="11sp"
-        app:layout_constraintTop_toBottomOf="@id/layoutLeagueHeader" />
+            <TextView
+                android:id="@+id/tvTicketDate"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:shadowColor="#CC000000"
+                android:shadowRadius="4"
+                android:text="football-data.org v4 • 20:45 GMT"
+                android:textColor="@color/text_white"
+                android:textSize="10.5sp"
+                android:textStyle="bold" />
 
-    <!-- Ligne Scoreboard : Logo Domicile + Nom | Score | Nom + Logo Extérieur -->
+            <TextView
+                android:id="@+id/tvBannerBrand"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="6dp"
+                android:fontFamily="sans-serif-black"
+                android:text="@string/stadium_banner_brand"
+                android:textColor="@color/gold_light"
+                android:textSize="8.5sp" />
+        </LinearLayout>
+    </FrameLayout>
+
+    <!-- Ligne Scoreboard Face-à-Face : Logo 48dp Domicile | Score + MT | Logo 48dp Extérieur -->
     <LinearLayout
         android:id="@+id/layoutScoreboard"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="10dp"
+        android:layout_marginTop="12dp"
         android:gravity="center_vertical"
         android:orientation="horizontal"
-        app:layout_constraintTop_toBottomOf="@id/tvTicketDate">
+        app:layout_constraintTop_toBottomOf="@id/layoutStadiumBanner">
 
         <!-- Domicile -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
 
             <FrameLayout
-                android:layout_width="32dp"
-                android:layout_height="32dp"
+                android:layout_width="50dp"
+                android:layout_height="50dp"
                 android:background="@drawable/bg_vip_badge">
 
                 <TextView
@@ -92,71 +152,76 @@
                     android:gravity="center"
                     android:text="DOM"
                     android:textColor="@color/gold_bright"
-                    android:textSize="10sp"
-                    android:textStyle="bold" />
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
 
                 <ImageView
                     android:id="@+id/ivHomeCrest"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    android:padding="4dp"
+                    android:contentDescription="Logo équipe domicile"
+                    android:padding="5dp"
                     android:scaleType="fitCenter"
-                    android:visibility="gone" />
+                    android:src="@drawable/ic_crest_placeholder" />
             </FrameLayout>
 
             <TextView
                 android:id="@+id/tvTicketTitle"
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_weight="1"
+                android:layout_marginTop="6dp"
                 android:ellipsize="end"
                 android:fontFamily="sans-serif-bold"
+                android:gravity="center"
                 android:maxLines="2"
                 android:text="Équipe Domicile"
                 android:textColor="@color/text_white"
-                android:textSize="13sp" />
+                android:textSize="12.5sp" />
         </LinearLayout>
 
-        <!-- Score / VS -->
-        <TextView
-            android:id="@+id/tvMatchScore"
+        <!-- Score / VS + Mi-temps -->
+        <LinearLayout
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginHorizontal="8dp"
-            android:background="@drawable/bg_vip_badge"
-            android:fontFamily="sans-serif-black"
-            android:paddingHorizontal="10dp"
-            android:paddingVertical="5dp"
-            android:text="VS"
-            android:textColor="@color/gold_bright"
-            android:textSize="13sp" />
+            android:layout_marginHorizontal="6dp"
+            android:gravity="center"
+            android:orientation="vertical">
+
+            <TextView
+                android:id="@+id/tvMatchScore"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_vip_badge"
+                android:fontFamily="sans-serif-black"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="6dp"
+                android:text="VS"
+                android:textColor="@color/gold_bright"
+                android:textSize="14sp" />
+
+            <TextView
+                android:id="@+id/tvHalfTimeScore"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="3dp"
+                android:text="MT 0 - 0"
+                android:textColor="@color/text_secondary"
+                android:textSize="9.5sp"
+                android:visibility="gone" />
+        </LinearLayout>
 
         <!-- Extérieur -->
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
-            android:gravity="center_vertical|end"
-            android:orientation="horizontal">
-
-            <TextView
-                android:id="@+id/tvAwayTeamTitle"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginEnd="8dp"
-                android:layout_weight="1"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif-bold"
-                android:gravity="end"
-                android:maxLines="2"
-                android:text="Équipe Extérieur"
-                android:textColor="@color/text_white"
-                android:textSize="13sp" />
+            android:gravity="center_horizontal"
+            android:orientation="vertical">
 
             <FrameLayout
-                android:layout_width="32dp"
-                android:layout_height="32dp"
+                android:layout_width="50dp"
+                android:layout_height="50dp"
                 android:background="@drawable/bg_vip_badge">
 
                 <TextView
@@ -166,17 +231,237 @@
                     android:gravity="center"
                     android:text="EXT"
                     android:textColor="@color/gold_bright"
-                    android:textSize="10sp"
-                    android:textStyle="bold" />
+                    android:textSize="11sp"
+                    android:textStyle="bold"
+                    android:visibility="gone" />
 
                 <ImageView
                     android:id="@+id/ivAwayCrest"
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
-                    android:padding="4dp"
+                    android:contentDescription="Logo équipe extérieur"
+                    android:padding="5dp"
                     android:scaleType="fitCenter"
-                    android:visibility="gone" />
+                    android:src="@drawable/ic_crest_placeholder" />
             </FrameLayout>
+
+            <TextView
+                android:id="@+id/tvAwayTeamTitle"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-bold"
+                android:gravity="center"
+                android:maxLines="2"
+                android:text="Équipe Extérieur"
+                android:textColor="@color/text_white"
+                android:textSize="12.5sp" />
+        </LinearLayout>
+    </LinearLayout>
+
+    <!-- Bandeau joueurs clés (visible UNIQUEMENT si l'API fournit des photos réelles) -->
+    <LinearLayout
+        android:id="@+id/layoutPlayersStrip"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:visibility="gone"
+        app:layout_constraintTop_toBottomOf="@id/layoutScoreboard">
+
+        <ImageView
+            android:id="@+id/ivHomePlayer"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:background="@drawable/bg_market_chip"
+            android:contentDescription="Joueur domicile"
+            android:scaleType="centerCrop"
+            android:visibility="gone" />
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:text="FACE-À-FACE OFFICIEL"
+            android:textColor="@color/text_muted"
+            android:textSize="9.5sp" />
+
+        <ImageView
+            android:id="@+id/ivAwayPlayer"
+            android:layout_width="36dp"
+            android:layout_height="36dp"
+            android:background="@drawable/bg_market_chip"
+            android:contentDescription="Joueur extérieur"
+            android:scaleType="centerCrop"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <!-- Bandeau 5 Marchés Pronostics : 1N2 • Double Chance • Over/Under • BTTS • Corners -->
+    <LinearLayout
+        android:id="@+id/layoutPredictionsStrip"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:orientation="horizontal"
+        app:layout_constraintTop_toBottomOf="@id/layoutPlayersStrip">
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="3dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_market_chip"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingHorizontal="2dp"
+            android:paddingVertical="5dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="1N2"
+                android:textColor="@color/text_muted"
+                android:textSize="8sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvMarket1N2"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
+                android:fontFamily="sans-serif-black"
+                android:maxLines="1"
+                android:text="—"
+                android:textColor="@color/gold_bright"
+                android:textSize="9sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="2dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_market_chip"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingHorizontal="2dp"
+            android:paddingVertical="5dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="DC"
+                android:textColor="@color/text_muted"
+                android:textSize="8sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvMarketDc"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
+                android:fontFamily="sans-serif-black"
+                android:maxLines="1"
+                android:text="—"
+                android:textColor="@color/gold_light"
+                android:textSize="9sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="2dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_market_chip"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingHorizontal="2dp"
+            android:paddingVertical="5dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="O/U"
+                android:textColor="@color/text_muted"
+                android:textSize="8sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvMarketOu"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
+                android:fontFamily="sans-serif-black"
+                android:maxLines="1"
+                android:text="—"
+                android:textColor="@color/text_white"
+                android:textSize="9sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginHorizontal="2dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_market_chip"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingHorizontal="2dp"
+            android:paddingVertical="5dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="BTTS"
+                android:textColor="@color/text_muted"
+                android:textSize="8sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvMarketBtts"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
+                android:fontFamily="sans-serif-black"
+                android:maxLines="1"
+                android:text="—"
+                android:textColor="@color/text_white"
+                android:textSize="9sp" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="3dp"
+            android:layout_weight="1"
+            android:background="@drawable/bg_market_chip"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:paddingHorizontal="2dp"
+            android:paddingVertical="5dp">
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="CORNERS"
+                android:textColor="@color/text_muted"
+                android:textSize="7.5sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvMarketCorners"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="1dp"
+                android:ellipsize="end"
+                android:fontFamily="sans-serif-bold"
+                android:maxLines="1"
+                android:text="@string/badge_corners_unavailable"
+                android:textColor="@color/status_pending"
+                android:textSize="8.5sp" />
         </LinearLayout>
     </LinearLayout>
 
@@ -186,7 +471,7 @@
         android:layout_height="1dp"
         android:layout_marginTop="10dp"
         android:background="@color/divider_dark"
-        app:layout_constraintTop_toBottomOf="@id/layoutScoreboard" />
+        app:layout_constraintTop_toBottomOf="@id/layoutPredictionsStrip" />
 
     <!-- Sub Matches List (détails combinés ou match) -->
     <androidx.recyclerview.widget.RecyclerView

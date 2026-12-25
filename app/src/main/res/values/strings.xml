@@ -3,7 +3,11 @@
     <string name="app_name">DRABO73 VIP PRONOS</string>
     <string name="app_tagline">LA CONFIANCE RESTE</string>
     <string name="signature_motto">LA CONFIANCE RESTE</string>
-    <string name="version_label">Version 4.0.1</string>
+    <string name="version_label">Version 4.0.3</string>
+    <string name="section_today_matches">MATCHS DU JOUR</string>
+    <string name="section_upcoming_matches">PROCHAINS MATCHS</string>
+    <string name="badge_corners_unavailable">INDISP.</string>
+    <string name="stadium_banner_brand">D • LA CONFIANCE RESTE</string>
 
     <!-- Navigation (5 onglets) -->
     <string name="nav_home">Accueil</string>

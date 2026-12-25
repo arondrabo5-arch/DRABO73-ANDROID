@@ -1,6 +1,14 @@
 package com.drabo73.vip.pronos.util
 
 object Constants {
+    // Version officielle Android
+    const val APP_VERSION_NAME = "4.0.3"
+    const val APP_VERSION_CODE = 13
+
+    // Cache images (économie données mobiles Infinix / Android 12+)
+    const val IMAGE_CACHE_DIR = "drabo_img_cache"
+    const val IMAGE_CACHE_MAX_BYTES = 40L * 1024L * 1024L
+
     // Serveur Render officiel (exclusif en production)
     const val RENDER_SERVER_URL = "https://drabo73-we6c.onrender.com"
 

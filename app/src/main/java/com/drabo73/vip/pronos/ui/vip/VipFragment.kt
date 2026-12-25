@@ -37,6 +37,8 @@ import com.drabo73.vip.pronos.data.repository.PronoRepository
 import com.drabo73.vip.pronos.databinding.FragmentVipBinding
 import com.drabo73.vip.pronos.ui.MainActivity
 import com.drabo73.vip.pronos.util.Constants
+import com.drabo73.vip.pronos.util.SafeJson
+import com.drabo73.vip.pronos.util.safeAsObj
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
@@ -248,14 +250,9 @@ class VipFragment : Fragment() {
     private fun readLocalPaymentHistory(): MutableList<JsonObject> {
         val raw = Drabo73Application.instance.preferencesManager.getPaymentHistoryJson()
         val list = mutableListOf<JsonObject>()
-        try {
-            val el = JsonParser.parseString(raw)
-            if (el.isJsonArray) {
-                el.asJsonArray.forEach { item ->
-                    if (item.isJsonObject) list.add(item.asJsonObject)
-                }
-            }
-        } catch (_: Exception) {}
+        SafeJson.parseArray(raw)?.forEach { item ->
+            item.safeAsObj()?.let { list.add(it) }
+        }
         return list
     }
 

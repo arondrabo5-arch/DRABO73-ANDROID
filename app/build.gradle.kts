@@ -13,8 +13,8 @@ android {
         // Compatible Android 7 à Android 14/15 (dont Android 12 API 31 et supérieur)
         minSdk = 24
         targetSdk = 34
-        versionCode = 11
-        versionName = "4.0.1"
+        versionCode = 13
+        versionName = "4.0.3"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -82,4 +82,8 @@ dependencies {
 
     // JSON serialization
     implementation("com.google.code.gson:gson:2.10.1")
+
+    // Cache mémoire + disque des images & logos officiels SVG/PNG (économie données mobiles)
+    implementation("io.coil-kt:coil:2.6.0")
+    implementation("io.coil-kt:coil-svg:2.6.0")
 }

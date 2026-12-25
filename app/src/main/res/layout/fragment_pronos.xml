@@ -306,7 +306,69 @@
                 android:textSize="12sp"
                 android:visibility="gone" />
 
-            <!-- RecyclerView des matchs regroupés par championnat -->
+            <!-- Section dédiée MATCHS DU JOUR (avec logos, bannière stade & pronostics) -->
+            <TextView
+                android:id="@+id/tvTodaySectionHeader"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="16dp"
+                android:layout_marginTop="14dp"
+                android:background="@drawable/bg_vip_badge"
+                android:fontFamily="sans-serif-black"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="7dp"
+                android:text="⚽ MATCHS DU JOUR"
+                android:textColor="@color/gold_bright"
+                android:textSize="12sp"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/tvTodaySectionEmpty"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="16dp"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bg_card_luxury"
+                android:padding="12dp"
+                android:textColor="@color/text_secondary"
+                android:textSize="11.5sp"
+                android:visibility="gone" />
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/rvTodayMatches"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:nestedScrollingEnabled="false"
+                android:paddingHorizontal="16dp"
+                android:visibility="gone" />
+
+            <!-- Section dédiée PROCHAINS MATCHS (avec logos, bannière stade & pronostics) -->
+            <TextView
+                android:id="@+id/tvUpcomingSectionHeader"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginHorizontal="16dp"
+                android:layout_marginTop="14dp"
+                android:background="@drawable/bg_vip_badge"
+                android:fontFamily="sans-serif-black"
+                android:paddingHorizontal="12dp"
+                android:paddingVertical="7dp"
+                android:text="📅 PROCHAINS MATCHS"
+                android:textColor="@color/gold_bright"
+                android:textSize="12sp"
+                android:visibility="gone" />
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/rvUpcomingMatches"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:nestedScrollingEnabled="false"
+                android:paddingHorizontal="16dp"
+                android:visibility="gone" />
+
+            <!-- RecyclerView des matchs regroupés (filtres spécifiques / combinés / date choisie) -->
             <androidx.recyclerview.widget.RecyclerView
                 android:id="@+id/rvPronoTickets"
                 android:layout_width="match_parent"

@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="360dp"
+    android:height="96dp"
+    android:viewportWidth="360"
+    android:viewportHeight="96">
+
+    <!-- Ciel nocturne noir profond -->
+    <path android:pathData="M0,0H360V96H0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:angle="270"
+                android:endColor="#0B0B0D"
+                android:centerColor="#14141A"
+                android:startColor="#0D0D12"
+                android:type="linear" />
+        </aapt:attr>
+    </path>
+
+    <!-- Faisceau projecteur gauche or -->
+    <path
+        android:fillAlpha="0.14"
+        android:fillColor="#D4AF37"
+        android:pathData="M42,0L138,96L26,96L18,0Z" />
+
+    <!-- Faisceau projecteur droit or -->
+    <path
+        android:fillAlpha="0.14"
+        android:fillColor="#F3CF55"
+        android:pathData="M318,0L342,0L334,96L222,96Z" />
+
+    <!-- Halo central stade -->
+    <path android:pathData="M180,22m-120,0a120,46 0,1 0,240 0a120,46 0,1 0,-240 0">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="180"
+                android:centerY="22"
+                android:endColor="#00D4AF37"
+                android:gradientRadius="120"
+                android:startColor="#26D4AF37"
+                android:type="radial" />
+        </aapt:attr>
+    </path>
+
+    <!-- Silhouette tribunes / arches du stade -->
+    <path
+        android:fillColor="#1A1812"
+        android:pathData="M0,62Q90,42 180,46Q270,42 360,62L360,96L0,96Z" />
+    <path
+        android:fillColor="#111116"
+        android:pathData="M0,74Q90,56 180,60Q270,56 360,74L360,96L0,96Z" />
+
+    <!-- Lignes de pelouse minimalistes or -->
+    <path
+        android:pathData="M0,79L360,79"
+        android:strokeAlpha="0.25"
+        android:strokeColor="#D4AF37"
+        android:strokeWidth="1" />
+    <path
+        android:pathData="M180,72L180,96"
+        android:strokeAlpha="0.22"
+        android:strokeColor="#D4AF37"
+        android:strokeWidth="1" />
+    <path
+        android:pathData="M150,86m-14,0a28,7 0,1 0,56 0a28,7 0,1 0,-56 0"
+        android:strokeAlpha="0.20"
+        android:strokeColor="#D4AF37"
+        android:strokeWidth="1" />
+
+    <!-- Projecteurs lumineux supérieurs -->
+    <path
+        android:fillAlpha="0.65"
+        android:fillColor="#FFEAA0"
+        android:pathData="M24,6h16v3h-16zM320,6h16v3h-16z" />
+
+    <!-- Bordure or fine en bas -->
+    <path
+        android:pathData="M0,95L360,95"
+        android:strokeAlpha="0.40"
+        android:strokeColor="#D4AF37"
+        android:strokeWidth="1" />
+</vector>
