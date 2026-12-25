@@ -2945,21 +2945,97 @@ class PronoRepository {
         }
     }
 
-    suspend fun submitVipSubscription(
+    data class PaymentMethodInfo(
+        val id: String,
+        val label: String,
+        val phone: String
+    )
+
+    data class PaymentMethodsResponse(
+        val ok: Boolean,
+        val receivingPhone: String = Constants.OFFICIAL_PAYMENT_PHONE_DISPLAY,
+        val beneficiary: String = "DRABO ARON / DRABO73 VIP",
+        val autoConfirm: Boolean = false,
+        val methods: List<PaymentMethodInfo> = listOf(
+            PaymentMethodInfo("ORANGE_MONEY", "Orange Money", Constants.OFFICIAL_PAYMENT_PHONE_DISPLAY),
+            PaymentMethodInfo("WAVE", "Wave", Constants.OFFICIAL_PAYMENT_PHONE_DISPLAY)
+        ),
+        val errorMessage: String? = null
+    )
+
+    data class VipSubscriptionResult(
+        val ok: Boolean,
+        val message: String,
+        val subscriptionId: String? = null,
+        val paymentReference: String? = null,
+        val status: String = "PENDING_VALIDATION",
+        val priceFCFA: Int = 0,
+        val paymentMethod: String? = null,
+        val hasProofImage: Boolean = false,
+        val createdAt: String? = null
+    )
+
+    suspend fun fetchPaymentMethods(): PaymentMethodsResponse = withContext(Dispatchers.IO) {
+        try {
+            val (code, body) = httpGet("/api/vip/payment-methods")
+            val json = parseJsonObjectSafe(body) ?: JsonObject()
+            if (code in 200..299 && (json.get("success")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asBoolean == true || json.get("status")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString == "OK")) {
+                val phone = json.get("receivingPhone")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString
+                    ?: Constants.OFFICIAL_PAYMENT_PHONE_DISPLAY
+                val benef = json.get("beneficiary")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString
+                    ?: "DRABO ARON / DRABO73 VIP"
+                val arr = json.getAsJsonArray("methods") ?: JsonArray()
+                val parsedMethods = arr.mapNotNull { el ->
+                    if (!el.isJsonObject) return@mapNotNull null
+                    val o = el.asJsonObject
+                    val id = o.get("id")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: return@mapNotNull null
+                    val label = o.get("label")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: id
+                    val mPhone = o.get("phone")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: phone
+                    PaymentMethodInfo(id, label, mPhone)
+                }.ifEmpty {
+                    listOf(
+                        PaymentMethodInfo("ORANGE_MONEY", "Orange Money", phone),
+                        PaymentMethodInfo("WAVE", "Wave", phone)
+                    )
+                }
+                PaymentMethodsResponse(
+                    ok = true,
+                    receivingPhone = phone,
+                    beneficiary = benef,
+                    autoConfirm = false,
+                    methods = parsedMethods
+                )
+            } else {
+                val err = json.get("message")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString
+                    ?: "Impossible de charger les moyens de paiement (HTTP $code)."
+                PaymentMethodsResponse(ok = false, errorMessage = err)
+            }
+        } catch (e: Exception) {
+            PaymentMethodsResponse(ok = false, errorMessage = "Erreur réseau : ${e.message}")
+        }
+    }
+
+    suspend fun submitVipSubscriptionDetailed(
         name: String,
         phone: String,
         plan: String,
         paymentMethod: String,
-        transactionRef: String
-    ): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        transactionRef: String,
+        paymentReference: String? = null,
+        proofNote: String? = null,
+        proofFileName: String? = null,
+        proofImageData: String? = null
+    ): VipSubscriptionResult = withContext(Dispatchers.IO) {
         if (
             Constants.isReservedOwnerIdentity(name) ||
             Constants.isReservedOwnerIdentity(phone) ||
-            Constants.isReservedOwnerIdentity(transactionRef)
+            Constants.isReservedOwnerIdentity(transactionRef) ||
+            Constants.isReservedOwnerIdentity(paymentReference) ||
+            Constants.isReservedOwnerIdentity(proofNote)
         ) {
-            return@withContext Pair(
-                false,
-                "Action refusée : les comptes publics ne peuvent pas utiliser l'identité protégée DRABO ARON / ARON73."
+            return@withContext VipSubscriptionResult(
+                ok = false,
+                message = "Action refusée : les comptes publics ne peuvent pas utiliser l'identité protégée DRABO ARON / ARON73."
             )
         }
         try {
@@ -2969,14 +3045,101 @@ class PronoRepository {
                 addProperty("plan", plan)
                 addProperty("paymentMethod", paymentMethod)
                 addProperty("transactionRef", transactionRef)
+                if (!paymentReference.isNullOrBlank()) addProperty("paymentReference", paymentReference)
+                if (!proofNote.isNullOrBlank()) addProperty("proofNote", proofNote)
+                if (!proofFileName.isNullOrBlank() && !proofImageData.isNullOrBlank()) {
+                    addProperty("proofFileName", proofFileName)
+                }
+                if (!proofImageData.isNullOrBlank()) {
+                    addProperty("proofImageData", proofImageData)
+                }
             }
+            // Endpoint réel de création côté server.ts : POST /api/vip/subscribe (jamais auto-confirmé)
             val (code, body) = httpPostJson("/api/vip/subscribe", payload)
             val json = parseJsonObjectSafe(body) ?: JsonObject()
-            val msg = json.get("message")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: "Réponse serveur (HTTP $code)"
-            val ok = code in 200..299 && (json.get("success")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asBoolean == true || json.get("status")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString == "OK")
+            val msg = json.get("message")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString
+                ?: "Réponse serveur (HTTP $code)"
+            val ok = code in 200..299 && (
+                json.get("success")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asBoolean == true ||
+                    json.get("status")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString == "OK"
+                )
+            val subObj = json.getAsJsonObject("subscription")
+            val subId = subObj?.get("id")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString
+            val refOut = subObj?.get("paymentReference")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString
+                ?: json.get("paymentReference")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString
+                ?: paymentReference
+            val stOut = subObj?.get("status")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString
+                ?: "PENDING_VALIDATION"
+            val priceOut = subObj?.get("priceFCFA")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asInt ?: 0
+            val methodOut = subObj?.get("paymentMethod")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString
+                ?: paymentMethod
+            val hasImgOut = subObj?.get("hasProofImage")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asBoolean
+                ?: !proofImageData.isNullOrBlank()
+            val createdAtOut = subObj?.get("createdAt")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString
+            VipSubscriptionResult(
+                ok = ok,
+                message = msg,
+                subscriptionId = subId,
+                paymentReference = refOut,
+                status = stOut,
+                priceFCFA = priceOut,
+                paymentMethod = methodOut,
+                hasProofImage = hasImgOut,
+                createdAt = createdAtOut
+            )
+        } catch (e: Exception) {
+            VipSubscriptionResult(
+                ok = false,
+                message = "Erreur réseau lors de l'envoi : ${e.message}"
+            )
+        }
+    }
+
+    suspend fun submitVipSubscription(
+        name: String,
+        phone: String,
+        plan: String,
+        paymentMethod: String,
+        transactionRef: String
+    ): Pair<Boolean, String> {
+        val res = submitVipSubscriptionDetailed(name, phone, plan, paymentMethod, transactionRef)
+        return Pair(res.ok, res.message)
+    }
+
+    suspend fun submitPaymentProof(
+        subscriptionId: String,
+        paymentReference: String,
+        phone: String,
+        proofNote: String? = null,
+        proofFileName: String? = null,
+        proofImageData: String? = null
+    ): Pair<Boolean, String> = withContext(Dispatchers.IO) {
+        if (Constants.isReservedOwnerIdentity(proofNote)) {
+            return@withContext Pair(false, "Action refusée : identité Propriétaire protégée.")
+        }
+        try {
+            val payload = JsonObject().apply {
+                addProperty("paymentReference", paymentReference)
+                addProperty("phone", phone)
+                if (!proofNote.isNullOrBlank()) addProperty("proofNote", proofNote)
+                if (!proofFileName.isNullOrBlank() && !proofImageData.isNullOrBlank()) {
+                    addProperty("proofFileName", proofFileName)
+                }
+                if (!proofImageData.isNullOrBlank()) {
+                    addProperty("proofImageData", proofImageData)
+                }
+            }
+            val (code, body) = httpPostJson("/api/vip/subscriptions/$subscriptionId/proof", payload)
+            val json = parseJsonObjectSafe(body) ?: JsonObject()
+            val ok = code in 200..299 && (
+                json.get("success")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asBoolean == true ||
+                    json.get("status")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString == "OK"
+                )
+            val msg = json.get("message")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString
+                ?: "Réponse serveur (HTTP $code)"
             Pair(ok, msg)
         } catch (e: Exception) {
-            Pair(false, "Erreur réseau lors de l'envoi : ${e.message}")
+            Pair(false, "Erreur réseau lors de l'envoi de la preuve : ${e.message}")
         }
     }
 

@@ -47,7 +47,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:text="Abonnements officiels Orange Money &amp; Moov Money"
+                android:text="Abonnements officiels Orange Money &amp; Wave"
                 android:textColor="@color/text_secondary"
                 android:textSize="13sp"
                 app:layout_constraintEnd_toEndOf="parent"
@@ -84,7 +84,7 @@
 
         </androidx.constraintlayout.widget.ConstraintLayout>
 
-        <!-- Plans d'abonnement FCFA (masqués pour le Propriétaire ADMIN À VIE sans paiement) -->
+        <!-- Plans & Moyens de paiement officiels (masqués pour le Propriétaire ADMIN À VIE sans paiement) -->
         <LinearLayout
             android:id="@+id/cardSubscriptionPlans"
             android:layout_width="match_parent"
@@ -98,6 +98,119 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:fontFamily="sans-serif-black"
+                android:text="Moyens de Paiement Officiels"
+                android:textColor="@color/gold_bright"
+                android:textSize="15sp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Numéro officiel DRABO ARON : +226 67 19 47 68"
+                android:textColor="@color/text_secondary"
+                android:textSize="12sp" />
+
+            <!-- Orange Money -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@color/bg_surface"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:padding="10dp">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="1. ORANGE MONEY"
+                        android:textColor="@color/gold_bright"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvOrangeNumber"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:fontFamily="monospace"
+                        android:text="+226 67 19 47 68"
+                        android:textColor="@color/text_white"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/btnCopyOrangeNumber"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:background="@drawable/bg_vip_badge"
+                    android:paddingHorizontal="10dp"
+                    android:text="@string/btn_copy_number"
+                    android:textColor="@color/gold_bright"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- Wave -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:background="@color/bg_surface"
+                android:gravity="center_vertical"
+                android:orientation="horizontal"
+                android:padding="10dp">
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="2. WAVE"
+                        android:textColor="@color/gold_light"
+                        android:textSize="12sp"
+                        android:textStyle="bold" />
+
+                    <TextView
+                        android:id="@+id/tvWaveNumber"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:fontFamily="monospace"
+                        android:text="+226 67 19 47 68"
+                        android:textColor="@color/text_white"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/btnCopyWaveNumber"
+                    android:layout_width="wrap_content"
+                    android:layout_height="36dp"
+                    android:background="@drawable/bg_vip_badge"
+                    android:paddingHorizontal="10dp"
+                    android:text="@string/btn_copy_number"
+                    android:textColor="@color/gold_bright"
+                    android:textSize="10sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
+                android:fontFamily="sans-serif-black"
                 android:text="Formules d'Abonnement VIP"
                 android:textColor="@color/text_white"
                 android:textSize="15sp" />
@@ -105,7 +218,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="10dp"
+                android:layout_marginTop="8dp"
                 android:background="@color/bg_surface"
                 android:padding="10dp"
                 android:text="⭐ Pass 7 Jours : 5 000 FCFA"
@@ -133,12 +246,16 @@
                 android:textStyle="bold" />
 
             <TextView
-                android:layout_width="wrap_content"
+                android:id="@+id/tvPaymentNotice"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="10dp"
-                android:text="Moyens de paiement acceptés : Orange Money et Moov Money avec validation par l'administrateur."
-                android:textColor="@color/text_muted"
-                android:textSize="11sp" />
+                android:background="@color/bg_surface"
+                android:padding="8dp"
+                android:text="@string/admin_validation_notice"
+                android:textColor="@color/status_pending"
+                android:textSize="11sp"
+                android:textStyle="bold" />
 
             <androidx.appcompat.widget.AppCompatButton
                 android:id="@+id/btnSubscribeMobileMoney"
@@ -146,8 +263,19 @@
                 android:layout_height="46dp"
                 android:layout_marginTop="12dp"
                 android:background="@drawable/bg_gold_gradient"
-                android:text="Souscrire via Orange / Moov Money"
+                android:text="Souscrire via Orange Money / Wave"
                 android:textColor="#000000"
+                android:textStyle="bold" />
+
+            <androidx.appcompat.widget.AppCompatButton
+                android:id="@+id/btnPaymentHistory"
+                android:layout_width="match_parent"
+                android:layout_height="42dp"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_vip_badge"
+                android:text="📋 Historique des demandes de paiement"
+                android:textColor="@color/gold_bright"
+                android:textSize="12sp"
                 android:textStyle="bold" />
 
         </LinearLayout>

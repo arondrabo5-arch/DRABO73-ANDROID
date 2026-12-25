@@ -112,6 +112,14 @@ class PreferencesManager(context: Context) {
         return false
     }
 
+    fun getPaymentHistoryJson(): String {
+        return prefs.getString(Constants.KEY_LOCAL_PAYMENT_HISTORY, "[]") ?: "[]"
+    }
+
+    fun savePaymentHistoryJson(json: String) {
+        prefs.edit().putString(Constants.KEY_LOCAL_PAYMENT_HISTORY, json).apply()
+    }
+
     fun revokeVip() {
         ownerSessionActive = false
         ownerSessionToken = null

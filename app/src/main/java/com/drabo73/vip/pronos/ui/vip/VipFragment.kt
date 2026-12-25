@@ -1,22 +1,34 @@
 package com.drabo73.vip.pronos.ui.vip
 
-import androidx.appcompat.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
+import android.provider.OpenableColumns
 import android.text.InputType
+import android.util.Base64
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.AdapterView
+import android.widget.ArrayAdapter
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
-import android.widget.TextView
-import android.widget.AdapterView
-import android.widget.ArrayAdapter
+import android.widget.ScrollView
 import android.widget.Spinner
+import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
+import androidx.appcompat.widget.AppCompatButton
+import androidx.core.content.ContextCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
 import com.drabo73.vip.pronos.Drabo73Application
@@ -25,13 +37,46 @@ import com.drabo73.vip.pronos.data.repository.PronoRepository
 import com.drabo73.vip.pronos.databinding.FragmentVipBinding
 import com.drabo73.vip.pronos.ui.MainActivity
 import com.drabo73.vip.pronos.util.Constants
+import com.google.gson.JsonArray
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
 import kotlinx.coroutines.launch
+import java.io.ByteArrayOutputStream
+import java.security.SecureRandom
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.TimeZone
 
 class VipFragment : Fragment() {
 
     private var _binding: FragmentVipBinding? = null
     private val binding get() = _binding!!
     private val repository = PronoRepository()
+
+    private var pendingProofDataUrl: String? = null
+    private var pendingProofFileName: String? = null
+    private var activeProofStatusLabel: TextView? = null
+    private var proofPickerCallback: ((dataUrl: String?, fileName: String?, error: String?) -> Unit)? = null
+
+    private val proofImagePicker = registerForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri == null) return@registerForActivityResult
+        val (dataUrl, fileName, err) = encodeProofImageToDataUrl(uri)
+        val cb = proofPickerCallback
+        if (cb != null) {
+            cb(dataUrl, fileName, err)
+        } else {
+            if (err != null) {
+                Toast.makeText(requireContext(), err, Toast.LENGTH_LONG).show()
+            } else {
+                pendingProofDataUrl = dataUrl
+                pendingProofFileName = fileName
+                activeProofStatusLabel?.text = "✓ Capture prête : ${fileName ?: "preuve.jpg"}"
+            }
+        }
+    }
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -46,8 +91,20 @@ class VipFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
         refreshUi()
 
+        binding.btnCopyOrangeNumber.setOnClickListener {
+            copyReceivingPhone("Orange Money")
+        }
+
+        binding.btnCopyWaveNumber.setOnClickListener {
+            copyReceivingPhone("Wave")
+        }
+
         binding.btnSubscribeMobileMoney.setOnClickListener {
             showMobileMoneyDialog()
+        }
+
+        binding.btnPaymentHistory.setOnClickListener {
+            showPaymentHistoryDialog()
         }
 
         binding.btnOwnerAdminLogin.setOnClickListener {
@@ -104,6 +161,258 @@ class VipFragment : Fragment() {
         }
     }
 
+    private fun copyText(label: String, value: String, toastMessage: String) {
+        val ctx = context ?: return
+        val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        cm?.setPrimaryClip(ClipData.newPlainText(label, value))
+        Toast.makeText(ctx, toastMessage, Toast.LENGTH_SHORT).show()
+    }
+
+    private fun copyReceivingPhone(methodLabel: String, phone: String = Constants.OFFICIAL_PAYMENT_PHONE_DISPLAY) {
+        copyText("DRABO73 $methodLabel", phone, "Numéro $methodLabel copié : $phone")
+    }
+
+    private fun formatPaymentMethodLabel(method: String?): String {
+        return when ((method ?: "").uppercase(Locale.ROOT)) {
+            "WAVE" -> "Wave"
+            "MOOV_MONEY" -> "Moov Money"
+            else -> "Orange Money"
+        }
+    }
+
+    private fun generatePaymentReference(method: String): String {
+        val prefix = if (method.equals("WAVE", ignoreCase = true)) "WV" else "OM"
+        val df = SimpleDateFormat("yyyyMMdd", Locale.US).apply {
+            timeZone = TimeZone.getTimeZone("Africa/Ouagadougou")
+        }
+        val bytes = ByteArray(2)
+        SecureRandom().nextBytes(bytes)
+        val hex = bytes.joinToString("") { String.format(Locale.US, "%02X", it) }
+        return "D73-$prefix-${df.format(Date())}-$hex"
+    }
+
+    private fun resolveFileName(uri: Uri): String {
+        val ctx = context ?: return "preuve.jpg"
+        try {
+            ctx.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) {
+                        val raw = cursor.getString(idx)?.trim()
+                        if (!raw.isNullOrBlank()) return raw.take(60)
+                    }
+                }
+            }
+        } catch (_: Exception) {}
+        return "preuve_paiement.jpg"
+    }
+
+    private fun encodeProofImageToDataUrl(uri: Uri): Triple<String?, String?, String?> {
+        val ctx = context ?: return Triple(null, null, "Contexte Android indisponible.")
+        return try {
+            val mime = (ctx.contentResolver.getType(uri) ?: "").lowercase(Locale.ROOT)
+            if (mime.isNotBlank() && mime !in setOf("image/jpeg", "image/jpg", "image/png", "image/webp")) {
+                return Triple(null, null, "Format non supporté. Choisissez PNG, JPEG ou WEBP.")
+            }
+            val rawBytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                ?: return Triple(null, null, "Impossible de lire l'image sélectionnée.")
+            if (rawBytes.size > 8 * 1024 * 1024) {
+                return Triple(null, null, "Image trop volumineuse (max 8 Mo avant compression).")
+            }
+            val decoded = BitmapFactory.decodeByteArray(rawBytes, 0, rawBytes.size)
+                ?: return Triple(null, null, "Fichier image invalide ou corrompu.")
+            val maxWidth = 1080
+            val scaled = if (decoded.width > maxWidth) {
+                val ratio = maxWidth.toFloat() / decoded.width.toFloat()
+                Bitmap.createScaledBitmap(decoded, maxWidth, (decoded.height * ratio).toInt().coerceAtLeast(1), true)
+            } else {
+                decoded
+            }
+            val out = ByteArrayOutputStream()
+            scaled.compress(Bitmap.CompressFormat.JPEG, 76, out)
+            val compressedBytes = out.toByteArray()
+            if (scaled !== decoded) scaled.recycle()
+            decoded.recycle()
+            val b64 = Base64.encodeToString(compressedBytes, Base64.NO_WRAP)
+            val dataUrl = "data:image/jpeg;base64,$b64"
+            if (dataUrl.length > 850_000) {
+                return Triple(null, null, "Capture trop volumineuse après compression (max 600 Ko).")
+            }
+            val safeName = resolveFileName(uri).replace(Regex("\\.[^.]+$"), "") + ".jpg"
+            Triple(dataUrl, safeName, null)
+        } catch (e: Exception) {
+            Triple(null, null, "Erreur lecture image : ${e.message}")
+        }
+    }
+
+    private fun readLocalPaymentHistory(): MutableList<JsonObject> {
+        val raw = Drabo73Application.instance.preferencesManager.getPaymentHistoryJson()
+        val list = mutableListOf<JsonObject>()
+        try {
+            val el = JsonParser.parseString(raw)
+            if (el.isJsonArray) {
+                el.asJsonArray.forEach { item ->
+                    if (item.isJsonObject) list.add(item.asJsonObject)
+                }
+            }
+        } catch (_: Exception) {}
+        return list
+    }
+
+    private fun saveLocalPaymentHistoryEntry(entry: JsonObject) {
+        val existing = readLocalPaymentHistory()
+        existing.add(0, entry)
+        val trimmed = JsonArray()
+        existing.take(25).forEach { trimmed.add(it) }
+        Drabo73Application.instance.preferencesManager.savePaymentHistoryJson(trimmed.toString())
+    }
+
+    private fun showPaymentHistoryDialog() {
+        val ctx = requireContext()
+        val history = readLocalPaymentHistory()
+        if (history.isEmpty()) {
+            AlertDialog.Builder(ctx, R.style.Theme_Drabo73VipPronos_Dialog)
+                .setTitle("📋 Historique des demandes")
+                .setMessage("Aucune demande de paiement enregistrée depuis cet appareil.\n\nToutes vos demandes réelles Orange Money / Wave envoyées au serveur apparaîtront ici avec leur statut PENDING_VALIDATION.")
+                .setPositiveButton("Souscrire") { _, _ -> showMobileMoneyDialog() }
+                .setNegativeButton("Fermer", null)
+                .show()
+            return
+        }
+        val labels = history.map { item ->
+            val st = item.get("status")?.takeIf { !it.isJsonNull }?.asString ?: "PENDING_VALIDATION"
+            val method = formatPaymentMethodLabel(item.get("paymentMethod")?.takeIf { !it.isJsonNull }?.asString)
+            val price = item.get("priceFCFA")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asInt ?: 0
+            val pRef = item.get("paymentReference")?.takeIf { !it.isJsonNull }?.asString ?: "-"
+            val proofFlag = if (item.get("hasProof")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asBoolean == true) "Preuve ✓" else "Sans preuve"
+            "[$st] $method • $price FCFA\nRéf : $pRef • $proofFlag"
+        }.toTypedArray()
+
+        AlertDialog.Builder(ctx, R.style.Theme_Drabo73VipPronos_Dialog)
+            .setTitle("📋 Mes demandes (${history.size})")
+            .setItems(labels) { _, idx ->
+                val item = history[idx]
+                val subId = item.get("id")?.takeIf { !it.isJsonNull }?.asString ?: ""
+                val pRef = item.get("paymentReference")?.takeIf { !it.isJsonNull }?.asString ?: "-"
+                val txnRef = item.get("transactionRef")?.takeIf { !it.isJsonNull }?.asString ?: "-"
+                val phone = item.get("phone")?.takeIf { !it.isJsonNull }?.asString ?: ""
+                val method = formatPaymentMethodLabel(item.get("paymentMethod")?.takeIf { !it.isJsonNull }?.asString)
+                val price = item.get("priceFCFA")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asInt ?: 0
+                val st = item.get("status")?.takeIf { !it.isJsonNull }?.asString ?: "PENDING_VALIDATION"
+                val dt = item.get("createdAt")?.takeIf { !it.isJsonNull }?.asString ?: "-"
+
+                val msg = buildString {
+                    appendLine("Moyen : $method")
+                    appendLine("Montant : $price FCFA")
+                    appendLine("Réf paiement : $pRef")
+                    appendLine("Réf SMS : $txnRef")
+                    appendLine("Statut : $st")
+                    appendLine("Date : $dt")
+                    appendLine()
+                    append("Votre paiement sera vérifié manuellement par l'administrateur.")
+                }
+                val builder = AlertDialog.Builder(ctx, R.style.Theme_Drabo73VipPronos_Dialog)
+                    .setTitle("Demande de paiement")
+                    .setMessage(msg)
+                    .setNegativeButton("Fermer", null)
+                if (subId.isNotBlank() && st == "PENDING_VALIDATION" && phone.isNotBlank() && pRef != "-") {
+                    builder.setPositiveButton("ENVOYER MA PREUVE") { _, _ ->
+                        showUploadProofDialog(subId, pRef, phone)
+                    }
+                }
+                builder.show()
+            }
+            .setNegativeButton("Fermer", null)
+            .show()
+    }
+
+    private fun showUploadProofDialog(subId: String, paymentReference: String, phone: String) {
+        val ctx = requireContext()
+        var localProofData: String? = null
+        var localProofName: String? = null
+
+        val container = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(48, 24, 48, 16)
+        }
+        val tvInfo = TextView(ctx).apply {
+            text = "Demande : $paymentReference\nStatut : PENDING_VALIDATION\nVotre paiement sera vérifié manuellement par l'administrateur."
+            textSize = 12f
+            setTextColor(ContextCompat.getColor(ctx, R.color.gold_bright))
+            setPadding(0, 0, 0, 12)
+        }
+        val tvProofFile = TextView(ctx).apply {
+            text = "Aucune capture sélectionnée"
+            textSize = 11f
+            setTextColor(ContextCompat.getColor(ctx, R.color.text_secondary))
+            setPadding(0, 8, 0, 8)
+        }
+        val btnPick = AppCompatButton(ctx).apply {
+            text = "📎 Joindre une capture d'écran"
+            setBackgroundResource(R.drawable.bg_vip_badge)
+            setTextColor(ContextCompat.getColor(ctx, R.color.gold_bright))
+            setOnClickListener {
+                proofPickerCallback = { dataUrl, fName, err ->
+                    if (err != null) {
+                        tvProofFile.text = "Erreur : $err"
+                    } else {
+                        localProofData = dataUrl
+                        localProofName = fName
+                        tvProofFile.text = "✓ Capture prête : ${fName ?: "preuve.jpg"}"
+                    }
+                }
+                proofImagePicker.launch("image/*")
+            }
+        }
+        val etNote = EditText(ctx).apply {
+            hint = "Message / détail du transfert (optionnel)"
+            setTextColor(ContextCompat.getColor(ctx, R.color.text_white))
+            setHintTextColor(ContextCompat.getColor(ctx, R.color.text_muted))
+        }
+        container.addView(tvInfo)
+        container.addView(btnPick)
+        container.addView(tvProofFile)
+        container.addView(etNote)
+
+        AlertDialog.Builder(ctx, R.style.Theme_Drabo73VipPronos_Dialog)
+            .setTitle("ENVOYER MA PREUVE")
+            .setView(container)
+            .setPositiveButton("ENVOYER MA PREUVE") { _, _ ->
+                proofPickerCallback = null
+                val note = etNote.text.toString().trim()
+                if (localProofData.isNullOrBlank() && note.isBlank()) {
+                    Toast.makeText(ctx, "Ajoutez une capture ou un message de preuve.", Toast.LENGTH_LONG).show()
+                    return@setPositiveButton
+                }
+                viewLifecycleOwner.lifecycleScope.launch {
+                    val (ok, msg) = repository.submitPaymentProof(
+                        subscriptionId = subId,
+                        paymentReference = paymentReference,
+                        phone = phone,
+                        proofNote = note.ifBlank { null },
+                        proofFileName = localProofName,
+                        proofImageData = localProofData
+                    )
+                    if (!isAdded) return@launch
+                    Toast.makeText(requireContext(), msg, Toast.LENGTH_LONG).show()
+                    if (ok) {
+                        val updated = readLocalPaymentHistory()
+                        val arr = JsonArray()
+                        updated.forEach { entry ->
+                            if (entry.get("id")?.takeIf { !it.isJsonNull }?.asString == subId) {
+                                entry.addProperty("hasProof", true)
+                            }
+                            arr.add(entry)
+                        }
+                        Drabo73Application.instance.preferencesManager.savePaymentHistoryJson(arr.toString())
+                    }
+                }
+            }
+            .setNegativeButton("Annuler") { _, _ -> proofPickerCallback = null }
+            .setOnDismissListener { proofPickerCallback = null }
+            .show()
+    }
+
     private fun showOwnerVerifyDialog(prefillIdentifier: String = Constants.OWNER_ALIAS) {
         val ctx = requireContext()
         val container = LinearLayout(ctx).apply {
@@ -111,9 +420,9 @@ class VipFragment : Fragment() {
             setPadding(48, 32, 48, 16)
         }
         val tvInfo = TextView(ctx).apply {
-            text = "✓ Compte Propriétaire ARON73 / DRABO ARON reconnu.\nStatut accordé : ADMIN + VIP ILLIMITÉ À VIE • Sans code VIP ni paiement Orange/Moov Money.\n(Authentification requise via OWNER_ACCESS_CODE configuré sur Render.)"
+            text = "✓ Compte Propriétaire ARON73 / DRABO ARON reconnu.\nStatut accordé : ADMIN + VIP ILLIMITÉ À VIE • Sans code VIP ni paiement Orange Money / Wave.\n(Authentification requise via OWNER_ACCESS_CODE configuré sur Render.)"
             textSize = 12f
-            setTextColor(androidx.core.content.ContextCompat.getColor(requireContext(), R.color.gold_bright))
+            setTextColor(ContextCompat.getColor(requireContext(), R.color.gold_bright))
             setPadding(0, 0, 0, 16)
         }
         val safePrefill = if (Constants.isOwnerLoginIdentifier(prefillIdentifier)) prefillIdentifier.trim() else Constants.OWNER_ALIAS
@@ -178,7 +487,7 @@ class VipFragment : Fragment() {
             val menuItems = arrayOf(
                 "📊 Voir Coupons Duo / Trio / Sécurité",
                 "📢 Publier un coupon VIP (illimité/jour)",
-                "💳 Gérer Paiements Orange/Moov (${subs.size} total • $pendingCount en attente)",
+                "💳 Gérer Paiements Orange/Wave (${subs.size} total • $pendingCount en attente)",
                 "👥 Gérer Pass & Utilisateurs VIP (${vipUsers.size} total • $activeUsersCount actifs)",
                 "➕ Créer un Pass VIP Utilisateur",
                 "🔓 Déconnexion Admin ARON73"
@@ -242,8 +551,8 @@ class VipFragment : Fragment() {
         }
         val etTitle = EditText(ctx).apply {
             hint = "Titre du coupon (ex: Coupon Matin 19/12)"
-            setTextColor(androidx.core.content.ContextCompat.getColor(ctx, R.color.text_white))
-            setHintTextColor(androidx.core.content.ContextCompat.getColor(ctx, R.color.text_muted))
+            setTextColor(ContextCompat.getColor(ctx, R.color.text_white))
+            setHintTextColor(ContextCompat.getColor(ctx, R.color.text_muted))
         }
         val spinnerCat = Spinner(ctx).apply {
             adapter = ArrayAdapter(ctx, android.R.layout.simple_spinner_dropdown_item, categories)
@@ -257,13 +566,13 @@ class VipFragment : Fragment() {
         val etPicks = EditText(ctx).apply {
             hint = "1 match par ligne : Équipe A vs Équipe B | Pronostic"
             minLines = 3
-            setTextColor(androidx.core.content.ContextCompat.getColor(ctx, R.color.text_white))
-            setHintTextColor(androidx.core.content.ContextCompat.getColor(ctx, R.color.text_muted))
+            setTextColor(ContextCompat.getColor(ctx, R.color.text_white))
+            setHintTextColor(ContextCompat.getColor(ctx, R.color.text_muted))
         }
         val etNote = EditText(ctx).apply {
             hint = "Note / analyse courte (optionnel)"
-            setTextColor(androidx.core.content.ContextCompat.getColor(ctx, R.color.text_white))
-            setHintTextColor(androidx.core.content.ContextCompat.getColor(ctx, R.color.text_muted))
+            setTextColor(ContextCompat.getColor(ctx, R.color.text_white))
+            setHintTextColor(ContextCompat.getColor(ctx, R.color.text_muted))
         }
         container.addView(etTitle)
         container.addView(spinnerCat)
@@ -326,11 +635,23 @@ class VipFragment : Fragment() {
             .show()
     }
 
+    private fun decodeProofBitmapSafely(dataUrl: String?): Bitmap? {
+        if (dataUrl.isNullOrBlank()) return null
+        if (!Regex("^data:image/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$").matches(dataUrl)) return null
+        return try {
+            val b64 = dataUrl.substringAfter("base64,")
+            val bytes = Base64.decode(b64, Base64.DEFAULT)
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun showAdminSubscriptionsManager(token: String, subs: List<com.google.gson.JsonObject>) {
         val ctx = requireContext()
         if (subs.isEmpty()) {
             AlertDialog.Builder(ctx, R.style.Theme_Drabo73VipPronos_Dialog)
-                .setTitle("💳 Paiements Orange / Moov Money")
+                .setTitle("💳 Paiements Orange Money / Wave")
                 .setMessage("Aucune demande de paiement enregistrée sur le serveur.")
                 .setPositiveButton("Retour") { _, _ -> showOwnerAdminDialog() }
                 .show()
@@ -339,11 +660,13 @@ class VipFragment : Fragment() {
         val labels = subs.map { s ->
             val name = s.get("name")?.takeIf { !it.isJsonNull }?.asString ?: "-"
             val phone = s.get("phone")?.takeIf { !it.isJsonNull }?.asString ?: "-"
-            val method = s.get("paymentMethod")?.takeIf { !it.isJsonNull }?.asString ?: "MOBILE"
+            val method = formatPaymentMethodLabel(s.get("paymentMethod")?.takeIf { !it.isJsonNull }?.asString)
             val plan = s.get("plan")?.takeIf { !it.isJsonNull }?.asString ?: "-"
+            val pRef = s.get("paymentReference")?.takeIf { !it.isJsonNull }?.asString
             val ref = s.get("transactionRef")?.takeIf { !it.isJsonNull }?.asString ?: "-"
             val st = s.get("status")?.takeIf { !it.isJsonNull }?.asString ?: "PENDING_VALIDATION"
-            "[$st] $name ($phone)\n$method • $plan • Réf: $ref"
+            val hasProof = !s.get("proofImageData")?.takeIf { !it.isJsonNull }?.asString.isNullOrBlank()
+            "[$st] $name ($phone)\n$method • $plan • Réf: ${pRef ?: ref}${if (hasProof) " • 📎" else ""}"
         }.toTypedArray()
 
         AlertDialog.Builder(ctx, R.style.Theme_Drabo73VipPronos_Dialog)
@@ -353,18 +676,47 @@ class VipFragment : Fragment() {
                 val subId = item.get("id")?.takeIf { !it.isJsonNull }?.asString ?: return@setItems
                 val name = item.get("name")?.takeIf { !it.isJsonNull }?.asString ?: "-"
                 val phone = item.get("phone")?.takeIf { !it.isJsonNull }?.asString ?: "-"
+                val method = formatPaymentMethodLabel(item.get("paymentMethod")?.takeIf { !it.isJsonNull }?.asString)
                 val ref = item.get("transactionRef")?.takeIf { !it.isJsonNull }?.asString ?: "-"
+                val pRef = item.get("paymentReference")?.takeIf { !it.isJsonNull }?.asString
+                val proofNote = item.get("proofNote")?.takeIf { !it.isJsonNull }?.asString
+                val proofImg = item.get("proofImageData")?.takeIf { !it.isJsonNull }?.asString
                 val st = item.get("status")?.takeIf { !it.isJsonNull }?.asString ?: "PENDING_VALIDATION"
                 val code = item.get("issuedVipCode")?.takeIf { !it.isJsonNull }?.asString
                 val detail = buildString {
                     appendLine("Client : $name ($phone)")
-                    appendLine("Référence : $ref")
+                    appendLine("Moyen : $method")
+                    if (!pRef.isNullOrBlank()) appendLine("Réf paiement : $pRef")
+                    appendLine("Réf SMS : $ref")
                     appendLine("Statut actuel : $st")
+                    if (!proofNote.isNullOrBlank()) appendLine("Preuve : $proofNote")
                     if (!code.isNullOrBlank()) appendLine("Code VIP généré : $code")
                 }
+
+                val viewContainer = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(36, 20, 36, 8)
+                }
+                val tvDetail = TextView(ctx).apply {
+                    text = detail
+                    textSize = 12f
+                    setTextColor(ContextCompat.getColor(ctx, R.color.text_white))
+                }
+                viewContainer.addView(tvDetail)
+                val bmp = decodeProofBitmapSafely(proofImg)
+                if (bmp != null) {
+                    val iv = ImageView(ctx).apply {
+                        setImageBitmap(bmp)
+                        adjustViewBounds = true
+                        maxHeight = 700
+                        setPadding(0, 16, 0, 8)
+                    }
+                    viewContainer.addView(iv)
+                }
+
                 AlertDialog.Builder(ctx, R.style.Theme_Drabo73VipPronos_Dialog)
                     .setTitle("Gérer Paiement")
-                    .setMessage(detail)
+                    .setView(ScrollView(ctx).apply { addView(viewContainer) })
                     .setPositiveButton("✓ Approuver (+Pass)") { _, _ ->
                         viewLifecycleOwner.lifecycleScope.launch {
                             val (ok, msg) = repository.reviewAdminSubscription(token, subId, "APPROVED")
@@ -499,80 +851,223 @@ class VipFragment : Fragment() {
 
     private fun showMobileMoneyDialog() {
         val ctx = requireContext()
+        pendingProofDataUrl = null
+        pendingProofFileName = null
+        proofPickerCallback = null
+
+        var activeReceivingPhone = Constants.OFFICIAL_PAYMENT_PHONE_DISPLAY
+        var currentPaymentRef = generatePaymentReference("ORANGE_MONEY")
+
         val container = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(48, 32, 48, 16)
+            setPadding(44, 24, 44, 16)
         }
-        val etName = EditText(ctx).apply { hint = "Nom et Prénom" }
-        val etPhone = EditText(ctx).apply { hint = "Téléphone (+226...)" }
-        val etRef = EditText(ctx).apply { hint = "Référence Transaction SMS" }
+        val tvTitleNotice = TextView(ctx).apply {
+            text = "Votre paiement sera vérifié manuellement par l'administrateur."
+            textSize = 11f
+            setTextColor(ContextCompat.getColor(ctx, R.color.status_pending))
+            setPadding(0, 0, 0, 12)
+        }
         val rgPlan = RadioGroup(ctx).apply {
-            addView(RadioButton(ctx).apply { id = 1; text = "Pass 7 Jours (5 000 FCFA)" })
-            addView(RadioButton(ctx).apply { id = 2; text = "Pass 30 Jours (15 000 FCFA)"; isChecked = true })
-            addView(RadioButton(ctx).apply { id = 3; text = "Pass 90 Jours (35 000 FCFA)" })
+            addView(RadioButton(ctx).apply { id = 1; text = "Pass 7 Jours (5 000 FCFA)"; setTextColor(ContextCompat.getColor(ctx, R.color.text_white)) })
+            addView(RadioButton(ctx).apply { id = 2; text = "Pass 30 Jours (15 000 FCFA)"; isChecked = true; setTextColor(ContextCompat.getColor(ctx, R.color.text_white)) })
+            addView(RadioButton(ctx).apply { id = 3; text = "Pass 90 Jours (35 000 FCFA)"; setTextColor(ContextCompat.getColor(ctx, R.color.text_white)) })
         }
         val rgMethod = RadioGroup(ctx).apply {
             orientation = RadioGroup.HORIZONTAL
-            addView(RadioButton(ctx).apply { id = 10; text = "Orange Money"; isChecked = true })
-            addView(RadioButton(ctx).apply { id = 11; text = "Moov Money" })
+            addView(RadioButton(ctx).apply { id = 10; text = "Orange Money"; isChecked = true; setTextColor(ContextCompat.getColor(ctx, R.color.gold_bright)) })
+            addView(RadioButton(ctx).apply { id = 11; text = "Wave"; setTextColor(ContextCompat.getColor(ctx, R.color.gold_light)) })
         }
         val tvTransferInfo = TextView(ctx).apply {
             textSize = 12f
-            setPadding(0, 12, 0, 16)
-            setTextColor(androidx.core.content.ContextCompat.getColor(requireContext(), R.color.gold_bright))
+            setPadding(0, 10, 0, 8)
+            setTextColor(ContextCompat.getColor(ctx, R.color.gold_bright))
         }
+        val btnCopyDialogNumber = AppCompatButton(ctx).apply {
+            text = "COPIER LE NUMÉRO"
+            setBackgroundResource(R.drawable.bg_vip_badge)
+            setTextColor(ContextCompat.getColor(ctx, R.color.gold_bright))
+            textSize = 11f
+            setOnClickListener {
+                val label = if (rgMethod.checkedRadioButtonId == 11) "Wave" else "Orange Money"
+                copyReceivingPhone(label, activeReceivingPhone)
+            }
+        }
+        val tvPaymentRef = TextView(ctx).apply {
+            textSize = 11f
+            setPadding(0, 10, 0, 4)
+            setTextColor(ContextCompat.getColor(ctx, R.color.text_white))
+        }
+        val etName = EditText(ctx).apply {
+            hint = "Nom du payeur *"
+            setTextColor(ContextCompat.getColor(ctx, R.color.text_white))
+            setHintTextColor(ContextCompat.getColor(ctx, R.color.text_muted))
+        }
+        val etPhone = EditText(ctx).apply {
+            hint = "Téléphone (+226...) *"
+            inputType = InputType.TYPE_CLASS_PHONE
+            setTextColor(ContextCompat.getColor(ctx, R.color.text_white))
+            setHintTextColor(ContextCompat.getColor(ctx, R.color.text_muted))
+        }
+        val etRef = EditText(ctx).apply {
+            hint = "Référence de transaction SMS *"
+            setTextColor(ContextCompat.getColor(ctx, R.color.text_white))
+            setHintTextColor(ContextCompat.getColor(ctx, R.color.text_muted))
+        }
+        val etProofNote = EditText(ctx).apply {
+            hint = "Détail de preuve / heure d'envoi (optionnel)"
+            setTextColor(ContextCompat.getColor(ctx, R.color.text_white))
+            setHintTextColor(ContextCompat.getColor(ctx, R.color.text_muted))
+        }
+        val tvProofStatus = TextView(ctx).apply {
+            text = "Capture d'écran (PNG/JPEG/WEBP, optionnelle)"
+            textSize = 11f
+            setPadding(0, 6, 0, 10)
+            setTextColor(ContextCompat.getColor(ctx, R.color.text_secondary))
+        }
+        activeProofStatusLabel = tvProofStatus
+
+        val btnAttachProof = AppCompatButton(ctx).apply {
+            text = "📎 Joindre une capture d'écran"
+            setBackgroundResource(R.drawable.bg_vip_badge)
+            setTextColor(ContextCompat.getColor(ctx, R.color.gold_bright))
+            textSize = 11f
+            setOnClickListener {
+                proofPickerCallback = null
+                proofImagePicker.launch("image/*")
+            }
+        }
+
         fun updateTransferInfo() {
             val amountStr = when (rgPlan.checkedRadioButtonId) {
                 1 -> "5 000 FCFA"
                 3 -> "35 000 FCFA"
                 else -> "15 000 FCFA"
             }
-            val isMoov = rgMethod.checkedRadioButtonId == 11
-            val opName = if (isMoov) "Moov Money" else "Orange Money"
-            val opNumber = if (isMoov) Constants.MOOV_MONEY_NUMBER else Constants.ORANGE_MONEY_NUMBER
-            tvTransferInfo.text = "Transfert $opName vers : $opNumber (DRABO73 VIP)\nMontant exact : $amountStr"
+            val method = if (rgMethod.checkedRadioButtonId == 11) "WAVE" else "ORANGE_MONEY"
+            val opName = formatPaymentMethodLabel(method)
+            tvTransferInfo.text = "Transfert $opName vers : $activeReceivingPhone (DRABO ARON)\nMontant exact : $amountStr"
+            tvPaymentRef.text = "Référence de paiement : $currentPaymentRef"
         }
+
         updateTransferInfo()
         rgPlan.setOnCheckedChangeListener { _, _ -> updateTransferInfo() }
-        rgMethod.setOnCheckedChangeListener { _, _ -> updateTransferInfo() }
+        rgMethod.setOnCheckedChangeListener { _, _ ->
+            val method = if (rgMethod.checkedRadioButtonId == 11) "WAVE" else "ORANGE_MONEY"
+            currentPaymentRef = generatePaymentReference(method)
+            updateTransferInfo()
+        }
 
+        // Synchronisation réelle avec GET /api/vip/payment-methods (sans inventer de numéro)
+        viewLifecycleOwner.lifecycleScope.launch {
+            val remote = repository.fetchPaymentMethods()
+            if (!isAdded) return@launch
+            if (remote.ok && remote.receivingPhone.isNotBlank()) {
+                activeReceivingPhone = remote.receivingPhone
+                updateTransferInfo()
+            }
+        }
+
+        container.addView(tvTitleNotice)
         container.addView(rgPlan)
         container.addView(rgMethod)
         container.addView(tvTransferInfo)
+        container.addView(btnCopyDialogNumber)
+        container.addView(tvPaymentRef)
         container.addView(etName)
         container.addView(etPhone)
         container.addView(etRef)
+        container.addView(etProofNote)
+        container.addView(btnAttachProof)
+        container.addView(tvProofStatus)
 
         AlertDialog.Builder(ctx, R.style.Theme_Drabo73VipPronos_Dialog)
-            .setTitle("Souscription Mobile Money FCFA")
-            .setView(container)
-            .setPositiveButton("Envoyer") { _, _ ->
+            .setTitle("Paiement VIP Orange Money / Wave")
+            .setView(ScrollView(ctx).apply { addView(container) })
+            .setPositiveButton("ENVOYER MA PREUVE") { _, _ ->
                 val name = etName.text.toString().trim()
                 val phone = etPhone.text.toString().trim()
                 val ref = etRef.text.toString().trim()
+                val note = etProofNote.text.toString().trim()
                 val plan = when (rgPlan.checkedRadioButtonId) {
                     1 -> "7_DAYS"
                     3 -> "90_DAYS"
                     else -> "30_DAYS"
                 }
-                val method = if (rgMethod.checkedRadioButtonId == 11) "MOOV_MONEY" else "ORANGE_MONEY"
+                val method = if (rgMethod.checkedRadioButtonId == 11) "WAVE" else "ORANGE_MONEY"
                 if (name.isEmpty() || phone.isEmpty() || ref.isEmpty()) {
-                    Toast.makeText(ctx, "Tous les champs sont obligatoires.", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(ctx, "Nom, téléphone et référence de transaction sont obligatoires.", Toast.LENGTH_LONG).show()
                     return@setPositiveButton
                 }
-                if (Constants.isReservedOwnerIdentity(name) || Constants.isReservedOwnerIdentity(phone) || Constants.isReservedOwnerIdentity(ref)) {
-                    Toast.makeText(ctx, "Identité Propriétaire protégée : non autorisée pour un compte public.", Toast.LENGTH_LONG).show()
+                if (
+                    Constants.isReservedOwnerIdentity(name) ||
+                    Constants.isReservedOwnerIdentity(phone) ||
+                    Constants.isReservedOwnerIdentity(ref) ||
+                    Constants.isReservedOwnerIdentity(note)
+                ) {
+                    Toast.makeText(ctx, "Identité Propriétaire DRABO ARON / ARON73 protégée : non autorisée pour un compte public.", Toast.LENGTH_LONG).show()
                     return@setPositiveButton
                 }
+                val imgToSend = pendingProofDataUrl
+                val fileToSend = pendingProofFileName
                 viewLifecycleOwner.lifecycleScope.launch {
-                    val (ok, msg) = repository.submitVipSubscription(name, phone, plan, method, ref)
-                    if (isAdded) {
-                        Toast.makeText(requireContext(), msg, Toast.LENGTH_LONG).show()
+                    val result = repository.submitVipSubscriptionDetailed(
+                        name = name,
+                        phone = phone,
+                        plan = plan,
+                        paymentMethod = method,
+                        transactionRef = ref,
+                        paymentReference = currentPaymentRef,
+                        proofNote = note.ifBlank { null },
+                        proofFileName = fileToSend,
+                        proofImageData = imgToSend
+                    )
+                    if (!isAdded) return@launch
+                    if (result.ok) {
+                        val finalRef = result.paymentReference ?: currentPaymentRef
+                        val record = JsonObject().apply {
+                            addProperty("id", result.subscriptionId ?: "")
+                            addProperty("name", name)
+                            addProperty("phone", phone)
+                            addProperty("plan", plan)
+                            addProperty("priceFCFA", result.priceFCFA)
+                            addProperty("paymentMethod", result.paymentMethod ?: method)
+                            addProperty("paymentReference", finalRef)
+                            addProperty("transactionRef", ref)
+                            addProperty("status", result.status)
+                            addProperty("hasProof", result.hasProofImage || note.isNotBlank())
+                            addProperty("createdAt", result.createdAt ?: "")
+                        }
+                        saveLocalPaymentHistoryEntry(record)
+
+                        AlertDialog.Builder(requireContext(), R.style.Theme_Drabo73VipPronos_Dialog)
+                            .setTitle("Demande reçue — ${result.status}")
+                            .setMessage(
+                                "Moyen : ${formatPaymentMethodLabel(result.paymentMethod ?: method)}\n" +
+                                    "Montant : ${result.priceFCFA} FCFA\n" +
+                                    "Référence : $finalRef\n" +
+                                    "Statut : ${result.status}\n\n" +
+                                    "Votre paiement sera vérifié manuellement par l'administrateur."
+                            )
+                            .setPositiveButton("OK", null)
+                            .setNeutralButton("Copier réf.") { _, _ ->
+                                copyText("DRABO73 Référence", finalRef, "Référence copiée : $finalRef")
+                            }
+                            .show()
+                    } else {
+                        Toast.makeText(requireContext(), result.message, Toast.LENGTH_LONG).show()
                     }
-                    if (ok && _binding != null) refreshUi()
+                    pendingProofDataUrl = null
+                    pendingProofFileName = null
+                    activeProofStatusLabel = null
+                    if (_binding != null) refreshUi()
                 }
             }
-            .setNegativeButton("Annuler", null)
+            .setNegativeButton("Annuler") { _, _ ->
+                pendingProofDataUrl = null
+                pendingProofFileName = null
+                activeProofStatusLabel = null
+            }
             .show()
     }
 
@@ -580,7 +1075,7 @@ class VipFragment : Fragment() {
         val prefs = Drabo73Application.instance.preferencesManager
         val isVip = prefs.isVip
         if (prefs.isOwnerAdmin) {
-            binding.tvVipSub.text = "ADMIN • VIP ILLIMITÉ • Portefeuille ${Constants.OWNER_WALLET_PHONE} • Accès gratuit à vie"
+            binding.tvVipSub.text = "ADMIN • VIP ILLIMITÉ • Portefeuille ${Constants.OFFICIAL_PAYMENT_PHONE_DISPLAY} • Accès gratuit à vie"
             binding.tvCurrentVipStatus.text = "👑 ADMIN ARON73 • VIP À VIE (ADMIN_LIFETIME) — DRABO ARON\n✓ Toutes analyses & Poisson 5M • 1N2 & 1X/X2/12 • 3 scores exacts • +1.5/+2.5 & BTTS • 1ère MT officielle • Coupons Sécurité/Duo/Trio • Historique complet • Toutes compétitions V4 • Zéro limite • Zéro pub • Zéro paiement"
             binding.tvCurrentVipStatus.setBackgroundResource(R.drawable.bg_gold_gradient)
             binding.tvCurrentVipStatus.setTextColor(resources.getColor(android.R.color.black, null))
@@ -588,7 +1083,7 @@ class VipFragment : Fragment() {
             binding.cardSubscriptionPlans.visibility = View.GONE
             binding.cardVipCodeActivation.visibility = View.GONE
         } else if (isVip) {
-            binding.tvVipSub.text = "Abonnements officiels Orange Money & Moov Money"
+            binding.tvVipSub.text = "Abonnements officiels Orange Money & Wave"
             binding.tvCurrentVipStatus.text = "✓ Membre VIP Actif • « LA CONFIANCE RESTE »"
             binding.tvCurrentVipStatus.setBackgroundResource(R.drawable.bg_gold_gradient)
             binding.tvCurrentVipStatus.setTextColor(resources.getColor(android.R.color.black, null))
@@ -598,10 +1093,10 @@ class VipFragment : Fragment() {
             binding.btnSubmitVipCode.text = "Accès VIP Déjà Débloqué"
             binding.btnSubmitVipCode.isEnabled = false
         } else {
-            binding.tvVipSub.text = "Abonnements officiels Orange Money & Moov Money"
+            binding.tvVipSub.text = "Abonnements officiels Orange Money & Wave"
             binding.tvCurrentVipStatus.text = getString(R.string.vip_status_inactive)
             binding.tvCurrentVipStatus.setBackgroundResource(R.drawable.bg_vip_badge)
-            binding.tvCurrentVipStatus.setTextColor(androidx.core.content.ContextCompat.getColor(requireContext(), R.color.gold_bright))
+            binding.tvCurrentVipStatus.setTextColor(ContextCompat.getColor(requireContext(), R.color.gold_bright))
             binding.btnOwnerAdminLogin.text = "👑 CONNEXION PROPRIÉTAIRE ADMIN"
             binding.cardSubscriptionPlans.visibility = View.VISIBLE
             binding.cardVipCodeActivation.visibility = View.VISIBLE
@@ -612,6 +1107,8 @@ class VipFragment : Fragment() {
 
     override fun onDestroyView() {
         super.onDestroyView()
+        activeProofStatusLabel = null
+        proofPickerCallback = null
         _binding = null
     }
 }

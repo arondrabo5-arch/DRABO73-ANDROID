@@ -38,8 +38,11 @@
 
     <!-- Paiements -->
     <string name="pay_orange">Orange Money (+226 67 19 47 68)</string>
+    <string name="pay_wave">Wave (+226 67 19 47 68)</string>
     <string name="pay_moov">Moov Money (+226 67 19 47 68)</string>
-    <string name="admin_validation_notice">Validation manuelle par l\'administrateur sous 15 minutes après vérification du transfert.</string>
+    <string name="btn_copy_number">COPIER LE NUMÉRO</string>
+    <string name="btn_send_proof">ENVOYER MA PREUVE</string>
+    <string name="admin_validation_notice">Votre paiement sera vérifié manuellement par l\'administrateur.</string>
 
     <!-- Support & Réseaux -->
     <string name="btn_telegram_vip">📱 Canal Telegram VIP Officiel</string>

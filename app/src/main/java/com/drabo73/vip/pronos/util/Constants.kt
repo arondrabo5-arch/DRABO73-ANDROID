@@ -64,7 +64,9 @@ object Constants {
     }
 
     // Paiements Mobile Money FCFA (transfert manuel vers portefeuille Propriétaire uniquement, sans débit auto)
+    const val OFFICIAL_PAYMENT_PHONE_DISPLAY = "+226 67 19 47 68"
     const val ORANGE_MONEY_NUMBER = "+226 67 19 47 68 (22667194768)"
+    const val WAVE_NUMBER = "+226 67 19 47 68 (22667194768)"
     const val MOOV_MONEY_NUMBER = "+226 67 19 47 68 (22667194768)"
 
     // Liens communautaires officiels
@@ -83,4 +85,5 @@ object Constants {
     const val KEY_CURRENCY_UNIT = "key_currency_unit"
     const val KEY_DEFAULT_STAKE = "key_default_stake"
     const val KEY_DEFAULT_FILTER = "key_default_filter"
+    const val KEY_LOCAL_PAYMENT_HISTORY = "key_local_payment_history"
 }
