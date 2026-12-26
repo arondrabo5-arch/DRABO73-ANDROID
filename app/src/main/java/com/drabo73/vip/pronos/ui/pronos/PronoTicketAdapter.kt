@@ -47,7 +47,7 @@ class PronoTicketAdapter(
     override fun getItemCount(): Int = tickets.size
 
     private fun extractInitials(teamName: String, fallback: String): String {
-        val words = teamName.trim().split(Regex("\s+")).filter { it.isNotBlank() }
+        val words = teamName.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
         return when {
             words.size >= 2 -> "${words[0].first()}${words[1].first()}".uppercase(Locale.US)
             teamName.trim().length >= 3 -> teamName.trim().take(3).uppercase(Locale.US)
