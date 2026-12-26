@@ -198,7 +198,7 @@ class PronosFragment : Fragment() {
         autoRefreshJob?.cancel()
         autoRefreshJob = viewLifecycleOwner.lifecycleScope.launch {
             while (isAdded && _binding != null) {
-                delay(180_000L)
+                delay(300_000L)
                 if (isAdded && isResumed && _binding != null && !isLoadingNow && repository.getRemainingCooldownSeconds() == 0) {
                     loadData(forceRefresh = true)
                 }
@@ -209,7 +209,7 @@ class PronosFragment : Fragment() {
     override fun onResume() {
         super.onResume()
         refreshAccessUi()
-        val stale = lastLoadedAtMs > 0L && (System.currentTimeMillis() - lastLoadedAtMs) >= 180_000L
+        val stale = lastLoadedAtMs > 0L && (System.currentTimeMillis() - lastLoadedAtMs) >= 300_000L
         if (stale && !isLoadingNow && repository.getRemainingCooldownSeconds() == 0) {
             loadData(forceRefresh = true)
         }
@@ -1067,10 +1067,32 @@ class PronosFragment : Fragment() {
             startScreenCooldownCountdown()
             return
         }
+        // Affichage instantané du cache local réel (zéro écran bloqué sur Infinix Android 12)
+        if (!forceRefresh && allTickets.isEmpty()) {
+            val cachedSnap = repository.loadDiskCachedMatches()
+            if (cachedSnap != null && cachedSnap.tickets.isNotEmpty()) {
+                if (cachedSnap.serverTodayOuagaKey.isNotBlank()) {
+                    serverTodayOuagaKey = cachedSnap.serverTodayOuagaKey
+                    if (!hasUserSelectedDate) {
+                        selectedDateKey = cachedSnap.serverTodayOuagaKey
+                    }
+                }
+                allTickets = cachedSnap.tickets.distinctBy { it.id }
+                lastSyncLabel = if (cachedSnap.lastSyncedGmt.isNotBlank()) "${cachedSnap.lastSyncedGmt} (cache)" else "cache"
+                lastErrorMessage = null
+                lastAnalysesNotice = cachedSnap.analysesNotice
+                applyModeHeader()
+                buildFeaturedCarousel(allTickets)
+                buildDateStrip(allTickets)
+                filterTickets()
+            }
+        }
         isLoadingNow = true
         updateRefreshButtonState()
-        b.progressMatches.visibility = View.VISIBLE
-        b.tvMatchesNotice.visibility = View.GONE
+        b.progressMatches.visibility = if (allTickets.isEmpty()) View.VISIBLE else View.GONE
+        if (allTickets.isEmpty()) {
+            b.tvMatchesNotice.visibility = View.GONE
+        }
         viewLifecycleOwner.lifecycleScope.launch {
             try {
                 val result = repository.loadUpcomingAndAnalyses(forceRefresh = forceRefresh)

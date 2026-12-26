@@ -24,11 +24,20 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
+import com.google.gson.Gson
 import java.io.BufferedReader
+import java.io.File
+import java.io.InputStream
 import java.io.InputStreamReader
 import java.io.OutputStreamWriter
+import java.net.ConnectException
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URL
+import java.net.UnknownHostException
+import java.util.concurrent.Executors
+import java.util.zip.GZIPInputStream
+import javax.net.ssl.SSLException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -51,7 +60,9 @@ class PronoRepository {
         val retryAfterSeconds: Int = 0,
         val analysesNotice: String? = null,
         val lastSyncedGmt: String = "",
-        val serverTodayOuagaKey: String = ""
+        val serverTodayOuagaKey: String = "",
+        val fromCache: Boolean = false,
+        val cacheAgeMinutes: Int = 0
     )
 
     data class AnalysisFetchResult(
@@ -188,8 +199,18 @@ class PronoRepository {
     )
 
     companion object {
-        private const val ANALYSIS_CACHE_TTL_MS = 10L * 60L * 1000L
-        private const val UPCOMING_CACHE_TTL_MS = 2L * 60L * 1000L
+        private const val HTTP_CONNECT_TIMEOUT_MS = 10_000
+        private const val HTTP_READ_TIMEOUT_MS = 18_000
+        private const val HTTP_RETRY_DELAY_MS = 450L
+        private const val ANALYSIS_CACHE_TTL_MS = 15L * 60L * 1000L
+        private const val UPCOMING_CACHE_TTL_MS = 5L * 60L * 1000L
+        private const val DISK_CACHE_STALE_MAX_MS = 6L * 60L * 60L * 1000L
+        private const val API_CACHE_DIR = "drabo_api_cache"
+        private const val UPCOMING_CACHE_FILE = "upcoming_snapshot_v4.json"
+
+        private val diskGson = Gson()
+        private val diskCacheLock = Any()
+        private val parallelFetchPool = Executors.newFixedThreadPool(2)
 
         private val analysisCache = ConcurrentHashMap<String, CachedAnalysisEntry>()
         private val inFlightAnalysisRequests = ConcurrentHashMap<String, CompletableDeferred<AnalysisFetchResult>>()
@@ -209,6 +230,116 @@ class PronoRepository {
 
         @Volatile
         private var cachedTeamIdsByMatch: Map<String, Pair<Long, Long>> = emptyMap()
+    }
+
+    private data class DiskUpcomingSnapshot(
+        val savedAtMs: Long = 0L,
+        val result: RepositoryLoadResult? = null
+    )
+
+    private fun getDiskCacheFile(): File? {
+        return try {
+            val dir = File(Drabo73Application.instance.cacheDir, API_CACHE_DIR)
+            if (!dir.exists()) dir.mkdirs()
+            File(dir, UPCOMING_CACHE_FILE)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun saveUpcomingDiskCache(result: RepositoryLoadResult) {
+        if (result.errorMessage != null || result.tickets.isEmpty()) return
+        synchronized(diskCacheLock) {
+            try {
+                val file = getDiskCacheFile() ?: return
+                val snapshot = DiskUpcomingSnapshot(
+                    savedAtMs = System.currentTimeMillis(),
+                    result = result.copy(fromCache = true)
+                )
+                file.writeText(diskGson.toJson(snapshot), Charsets.UTF_8)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    fun loadDiskCachedMatches(): RepositoryLoadResult? {
+        val mem = upcomingCache
+        if (mem != null && mem.result.tickets.isNotEmpty()) {
+            val ageMin = ((System.currentTimeMillis() - mem.savedAtMs) / 60_000L).toInt().coerceAtLeast(0)
+            return mem.result.copy(fromCache = true, cacheAgeMinutes = ageMin)
+        }
+        synchronized(diskCacheLock) {
+            return try {
+                val file = getDiskCacheFile() ?: return null
+                if (!file.exists() || file.length() <= 2L) return null
+                val raw = file.readText(Charsets.UTF_8)
+                val snap = diskGson.fromJson(raw, DiskUpcomingSnapshot::class.java) ?: return null
+                val ageMs = System.currentTimeMillis() - snap.savedAtMs
+                val res = snap.result ?: return null
+                if (res.tickets.isEmpty() || ageMs < 0L || ageMs > DISK_CACHE_STALE_MAX_MS) {
+                    file.delete()
+                    return null
+                }
+                val ageMin = (ageMs / 60_000L).toInt().coerceAtLeast(0)
+                val restored = res.copy(fromCache = true, cacheAgeMinutes = ageMin)
+                if (ageMs < UPCOMING_CACHE_TTL_MS) {
+                    upcomingCache = CachedUpcomingEntry(restored, snap.savedAtMs)
+                }
+                restored
+            } catch (_: Exception) {
+                try { getDiskCacheFile()?.delete() } catch (_: Exception) {}
+                null
+            }
+        }
+    }
+
+    fun warmUpRenderConnection() {
+        try {
+            val url = URL("${getBaseUrl()}/api/health")
+            val conn = (url.openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"
+                connectTimeout = 6_000
+                readTimeout = 6_000
+                useCaches = false
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("Accept-Encoding", "gzip")
+                setRequestProperty("Connection", "keep-alive")
+                setRequestProperty("User-Agent", "DRABO73-Android/${Constants.APP_VERSION_NAME}")
+            }
+            try {
+                conn.responseCode
+                conn.inputStream?.close()
+            } finally {
+                conn.disconnect()
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun readHttpBody(conn: HttpURLConnection, code: Int): String {
+        val rawStream: InputStream = (if (code in 200..299) conn.inputStream else conn.errorStream) ?: return ""
+        val encoding = conn.contentEncoding?.lowercase(Locale.US).orEmpty()
+        val decoded: InputStream = if (encoding.contains("gzip")) GZIPInputStream(rawStream) else rawStream
+        return BufferedReader(InputStreamReader(decoded, Charsets.UTF_8)).use { it.readText() }
+    }
+
+    private fun isNonRetryableNetworkError(e: Exception): Boolean {
+        return e is UnknownHostException || e is SSLException || e is ConnectException
+    }
+
+    private fun describeNetworkException(e: Exception, endpoint: String): String {
+        return when (e) {
+            is UnknownHostException ->
+                "Erreur DNS : impossible de joindre le serveur Render ($endpoint). Vérifiez votre connexion Internet."
+            is SSLException ->
+                "Erreur SSL/TLS sécurisée vers Render ($endpoint). Vérifiez la date et l'heure du téléphone."
+            is SocketTimeoutException ->
+                "Délai dépassé sur Render ($endpoint) : réseau mobile lent ou serveur en réveil. Réessayez."
+            is ConnectException ->
+                "Connexion refusée vers Render ($endpoint). Vérifiez votre réseau mobile / Wi-Fi."
+            else ->
+                "Serveur Render indisponible ($endpoint) : ${e.message ?: e.javaClass.simpleName}"
+        }
     }
 
     fun getRemainingCooldownSeconds(): Int {
@@ -231,6 +362,9 @@ class PronoRepository {
         cachedFinishedMatches = emptyList()
         cachedTeamIdsByMatch = emptyMap()
         rateLimitBlockedUntilMs = 0L
+        synchronized(diskCacheLock) {
+            try { getDiskCacheFile()?.delete() } catch (_: Exception) {}
+        }
     }
 
     private fun registerRateLimitCooldown(seconds: Int?): Int {
@@ -331,10 +465,13 @@ class PronoRepository {
         val url = URL("${getBaseUrl()}$endpoint")
         val conn = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
-            connectTimeout = 35000
-            readTimeout = 50000
+            connectTimeout = HTTP_CONNECT_TIMEOUT_MS
+            readTimeout = HTTP_READ_TIMEOUT_MS
+            useCaches = false
             setRequestProperty("Accept", "application/json")
-            setRequestProperty("User-Agent", "DRABO73-Android/4.0.1")
+            setRequestProperty("Accept-Encoding", "gzip")
+            setRequestProperty("Connection", "keep-alive")
+            setRequestProperty("User-Agent", "DRABO73-Android/${Constants.APP_VERSION_NAME}")
             if (!bearerToken.isNullOrBlank()) {
                 setRequestProperty("Authorization", "Bearer $bearerToken")
                 setRequestProperty("X-Owner-Token", bearerToken)
@@ -344,8 +481,7 @@ class PronoRepository {
             val code = conn.responseCode
             val contentType = conn.contentType
             val retryHeader = conn.getHeaderField("Retry-After")?.trim()?.toIntOrNull()
-            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-            val body = stream?.let { BufferedReader(InputStreamReader(it)).readText() } ?: ""
+            val body = readHttpBody(conn, code)
             HttpResponseData(code, body, retryHeader, contentType)
         } finally {
             conn.disconnect()
@@ -357,17 +493,19 @@ class PronoRepository {
         for (attempt in 0..1) {
             try {
                 val res = executeSingleHttpGet(endpoint, bearerToken)
-                if (attempt == 0 && res.code in setOf(500, 502, 503, 504)) {
-                    Thread.sleep(900L)
+                if (attempt == 0 && res.code in setOf(502, 503, 504)) {
+                    Thread.sleep(HTTP_RETRY_DELAY_MS)
                     continue
                 }
                 return res
             } catch (e: Exception) {
                 lastException = e
+                if (isNonRetryableNetworkError(e)) break
                 if (attempt == 0) {
                     try {
-                        Thread.sleep(900L)
+                        Thread.sleep(HTTP_RETRY_DELAY_MS)
                     } catch (_: InterruptedException) {
+                        break
                     }
                 }
             }
@@ -416,10 +554,13 @@ class PronoRepository {
             val url = URL("${getBaseUrl()}$endpoint")
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
-                connectTimeout = 35000
-                readTimeout = 50000
+                connectTimeout = HTTP_CONNECT_TIMEOUT_MS
+                readTimeout = HTTP_READ_TIMEOUT_MS
+                useCaches = false
                 setRequestProperty("Accept", "application/json")
-                setRequestProperty("User-Agent", "DRABO73-Android/4.0.1")
+                setRequestProperty("Accept-Encoding", "gzip")
+                setRequestProperty("Connection", "keep-alive")
+                setRequestProperty("User-Agent", "DRABO73-Android/${Constants.APP_VERSION_NAME}")
                 if (!bearerToken.isNullOrBlank()) {
                     setRequestProperty("Authorization", "Bearer $bearerToken")
                     setRequestProperty("X-Owner-Token", bearerToken)
@@ -431,19 +572,20 @@ class PronoRepository {
             }
             try {
                 val code = conn.responseCode
-                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-                val body = stream?.let { BufferedReader(InputStreamReader(it)).readText() } ?: ""
-                if (attempt == 0 && code in setOf(500, 502, 503, 504)) {
-                    Thread.sleep(900L)
+                val body = readHttpBody(conn, code)
+                if (attempt == 0 && code in setOf(502, 503, 504)) {
+                    Thread.sleep(HTTP_RETRY_DELAY_MS)
                     continue
                 }
                 return Pair(code, body)
             } catch (e: Exception) {
                 lastException = e
+                if (isNonRetryableNetworkError(e)) break
                 if (attempt == 0) {
                     try {
-                        Thread.sleep(900L)
+                        Thread.sleep(HTTP_RETRY_DELAY_MS)
                     } catch (_: InterruptedException) {
+                        break
                     }
                 }
             } finally {
@@ -464,10 +606,13 @@ class PronoRepository {
             val url = URL("${getBaseUrl()}$endpoint")
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = method
-                connectTimeout = 35000
-                readTimeout = 50000
+                connectTimeout = HTTP_CONNECT_TIMEOUT_MS
+                readTimeout = HTTP_READ_TIMEOUT_MS
+                useCaches = false
                 setRequestProperty("Accept", "application/json")
-                setRequestProperty("User-Agent", "DRABO73-Android/4.0.1")
+                setRequestProperty("Accept-Encoding", "gzip")
+                setRequestProperty("Connection", "keep-alive")
+                setRequestProperty("User-Agent", "DRABO73-Android/${Constants.APP_VERSION_NAME}")
                 if (payload != null) {
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json; charset=UTF-8")
@@ -485,17 +630,17 @@ class PronoRepository {
                     }
                 }
                 val code = conn.responseCode
-                val stream = if (code in 200..299) conn.inputStream else conn.errorStream
-                val body = stream?.let { BufferedReader(InputStreamReader(it)).readText() } ?: ""
+                val body = readHttpBody(conn, code)
                 if (attempt == 0 && (code == 502 || code == 504 || (code == 503 && !body.trimStart().startsWith("{")))) {
-                    try { Thread.sleep(1000L) } catch (_: InterruptedException) {}
+                    try { Thread.sleep(HTTP_RETRY_DELAY_MS) } catch (_: InterruptedException) { break }
                     continue
                 }
                 return Pair(code, body)
             } catch (e: Exception) {
                 lastException = e
+                if (isNonRetryableNetworkError(e)) break
                 if (attempt == 0) {
-                    try { Thread.sleep(1000L) } catch (_: InterruptedException) {}
+                    try { Thread.sleep(HTTP_RETRY_DELAY_MS) } catch (_: InterruptedException) { break }
                 }
             } finally {
                 conn.disconnect()
@@ -2100,15 +2245,33 @@ class PronoRepository {
         val result = try {
             executeLoadUpcomingAndAnalyses(forceRefresh)
         } catch (e: java.io.IOException) {
-            RepositoryLoadResult(
-                tickets = emptyList(),
-                errorMessage = "Serveur Render indisponible ou connexion coupée : ${e.message ?: "Erreur réseau"}"
-            )
+            val cachedFallback = loadDiskCachedMatches()
+            val netErr = describeNetworkException(e, "/api/matches/upcoming")
+            if (cachedFallback != null) {
+                cachedFallback.copy(
+                    errorMessage = "$netErr (cache local affiché — il y a ${cachedFallback.cacheAgeMinutes} min)",
+                    fromCache = true
+                )
+            } else {
+                RepositoryLoadResult(
+                    tickets = emptyList(),
+                    errorMessage = netErr
+                )
+            }
         } catch (e: Exception) {
-            RepositoryLoadResult(
-                tickets = emptyList(),
-                errorMessage = "Erreur de lecture JSON reçu de Render : ${e.message ?: e.javaClass.simpleName}"
-            )
+            val cachedFallback = loadDiskCachedMatches()
+            val errMsg = "Erreur de lecture JSON reçu de Render : ${e.message ?: e.javaClass.simpleName}"
+            if (cachedFallback != null) {
+                cachedFallback.copy(
+                    errorMessage = "$errMsg (cache local affiché — il y a ${cachedFallback.cacheAgeMinutes} min)",
+                    fromCache = true
+                )
+            } else {
+                RepositoryLoadResult(
+                    tickets = emptyList(),
+                    errorMessage = errMsg
+                )
+            }
         } finally {
             synchronized(upcomingLock) {
                 if (inFlightUpcomingRequest === deferred) {
@@ -2128,6 +2291,12 @@ class PronoRepository {
         var upcomingError: String? = null
         var authOrRateLimitBlocked = false
 
+        val todayQueryPrefetch = "?date=$resolvedTodayOuaga"
+        val todayFuture = if (getRemainingCooldownSeconds() == 0) {
+            parallelFetchPool.submit<HttpResponseData?> {
+                try { httpGetWithMeta("/api/matches$todayQueryPrefetch") } catch (_: Exception) { null }
+            }
+        } else null
         val upResp = httpGetWithMeta("/api/matches/upcoming$refreshQuery")
         val upCode = upResp.code
         val upBody = upResp.body
@@ -2187,8 +2356,11 @@ class PronoRepository {
         // Récupérer explicitement les matchs réels du jour (/api/matches?date=YYYY-MM-DD, fuseau Africa/Ouagadougou)
         if (!authOrRateLimitBlocked && getRemainingCooldownSeconds() == 0) {
             try {
-                val todayQuery = if (forceRefresh && upCode != 200) "?date=$resolvedTodayOuaga&refresh=1" else "?date=$resolvedTodayOuaga"
-                val todayResp = httpGetWithMeta("/api/matches$todayQuery")
+                val prefetched = try { todayFuture?.get() } catch (_: Exception) { null }
+                val todayResp = prefetched ?: run {
+                    val todayQuery = if (forceRefresh && upCode != 200) "?date=$resolvedTodayOuaga&refresh=1" else "?date=$resolvedTodayOuaga"
+                    httpGetWithMeta("/api/matches$todayQuery")
+                }
                 if (todayResp.code == 200) {
                     val todayJson = parseJsonObjectSafe(todayResp.body, todayResp.contentType)
                     val todayStatus = todayJson?.get("status")?.takeIf { !it.isJsonNull }?.asString
@@ -2247,7 +2419,7 @@ class PronoRepository {
         val ownerToken = if (prefs.isOwnerAdmin) prefs.ownerSessionToken else null
         if (getRemainingCooldownSeconds() == 0) {
             try {
-                val bulkLimit = 200
+                val bulkLimit = matchesArray.size().coerceIn(30, 80)
                 val bulkQuery = if (forceRefresh) "?limit=$bulkLimit&refresh=1" else "?limit=$bulkLimit"
                 val anResp = httpGetWithMeta("/api/analyses$bulkQuery", ownerToken)
                 if (anResp.code == 200) {
@@ -2553,6 +2725,7 @@ class PronoRepository {
             serverTodayOuagaKey = resolvedTodayOuaga
         )
         upcomingCache = CachedUpcomingEntry(loaded, System.currentTimeMillis())
+        saveUpcomingDiskCache(loaded)
         return loaded
     }
 

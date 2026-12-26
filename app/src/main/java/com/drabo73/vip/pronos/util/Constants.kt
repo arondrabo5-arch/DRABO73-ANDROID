@@ -2,8 +2,8 @@ package com.drabo73.vip.pronos.util
 
 object Constants {
     // Version officielle Android
-    const val APP_VERSION_NAME = "4.0.3"
-    const val APP_VERSION_CODE = 13
+    const val APP_VERSION_NAME = "4.0.4"
+    const val APP_VERSION_CODE = 14
 
     // Cache images (économie données mobiles Infinix / Android 12+)
     const val IMAGE_CACHE_DIR = "drabo_img_cache"
