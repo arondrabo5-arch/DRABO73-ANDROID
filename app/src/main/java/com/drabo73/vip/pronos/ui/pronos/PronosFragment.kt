@@ -357,7 +357,7 @@ class PronosFragment : Fragment() {
                 .thenBy { getCompetitionPriority(it.competitionName) }
                 .thenByDescending { it.confidencePercent }
                 .thenBy { it.kickoffTime }
-        ).take(6)
+        )
 
         b.tvFeaturedTitle.text = if (scopedTickets.isNotEmpty()) {
             "✨ Grandes Rencontres"
