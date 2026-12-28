@@ -973,6 +973,24 @@ class PronoRepository {
         return "${sdf.format(Date())} GMT"
     }
 
+    private fun resolveContinentName(serverContinent: String?, areaName: String, compName: String): String {
+        val srv = serverContinent?.trim().orEmpty()
+        if (srv in listOf("Europe", "Afrique", "Asie", "Amérique du Nord", "Amérique du Sud", "Océanie", "International")) {
+            return srv
+        }
+        val norm = "$areaName $compName".lowercase(Locale.US)
+        return when {
+            norm.contains("world cup") || norm.contains("coupe du monde") || norm.contains("fifa") || areaName.equals("World", ignoreCase = true) -> "International"
+            norm.contains("africa") || norm.contains("afrique") || norm.contains("caf") || norm.contains("burkina") || norm.contains("egypt") || norm.contains("morocco") || norm.contains("tunisia") || norm.contains("algeria") || norm.contains("senegal") || norm.contains("nigeria") || norm.contains("ghana") || norm.contains("cameroon") || norm.contains("south africa") || norm.contains("mali") -> "Afrique"
+            norm.contains("asia") || norm.contains("asie") || norm.contains("afc") || norm.contains("japan") || norm.contains("korea") || norm.contains("saudi") || norm.contains("china") || norm.contains("qatar") || norm.contains("iran") || norm.contains("india") -> "Asie"
+            norm.contains("concacaf") || norm.contains("mls") || norm.contains("north america") || norm.contains("central america") || norm.contains("usa") || norm.contains("united states") || norm.contains("mexico") || norm.contains("canada") -> "Amérique du Nord"
+            norm.contains("south america") || norm.contains("conmebol") || norm.contains("brazil") || norm.contains("argentina") || norm.contains("uruguay") || norm.contains("colombia") || norm.contains("chile") || norm.contains("peru") || norm.contains("libertadores") || norm.contains("brasileir") -> "Amérique du Sud"
+            norm.contains("oceania") || norm.contains("ofc") || norm.contains("australia") || norm.contains("new zealand") || norm.contains("fiji") -> "Océanie"
+            norm.contains("europe") || norm.contains("uefa") || norm.contains("england") || norm.contains("france") || norm.contains("spain") || norm.contains("italy") || norm.contains("germany") || norm.contains("portugal") || norm.contains("netherlands") || norm.contains("belgium") || norm.contains("scotland") || norm.contains("championship") || norm.contains("premier league") || norm.contains("laliga") || norm.contains("primera") || norm.contains("serie a") || norm.contains("bundesliga") || norm.contains("ligue 1") || norm.contains("eredivisie") -> "Europe"
+            else -> "International"
+        }
+    }
+
     private fun isValidMatchJson(obj: JsonObject?): Boolean {
         if (obj == null) return false
         val idVal = try {
@@ -985,10 +1003,10 @@ class PronoRepository {
         if (parseUtcDateMs(utc) == null) return false
         val homeObj = obj.safeObj("homeTeam") ?: return false
         val awayObj = obj.safeObj("awayTeam") ?: return false
-        val hName = homeObj.get("shortName")?.takeIf { !it.isJsonNull }?.asString
-            ?: homeObj.get("name")?.takeIf { !it.isJsonNull }?.asString ?: ""
-        val aName = awayObj.get("shortName")?.takeIf { !it.isJsonNull }?.asString
-            ?: awayObj.get("name")?.takeIf { !it.isJsonNull }?.asString ?: ""
+        val hName = homeObj.get("name")?.takeIf { !it.isJsonNull }?.asString
+            ?: homeObj.get("shortName")?.takeIf { !it.isJsonNull }?.asString ?: ""
+        val aName = awayObj.get("name")?.takeIf { !it.isJsonNull }?.asString
+            ?: awayObj.get("shortName")?.takeIf { !it.isJsonNull }?.asString ?: ""
         return hName.isNotBlank() && aName.isNotBlank()
     }
 
@@ -1148,9 +1166,9 @@ class PronoRepository {
             formChars.add(resChar)
             val datePrefix = formatShortDateUtc(m.get("utcDate")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: m.get("date")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString)
             val oppName = if (isHome) {
-                awayObj?.get("shortName")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: awayObj?.get("name")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: "Adv"
+                awayObj?.get("name")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: awayObj?.get("shortName")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: "Adv"
             } else {
-                homeObj?.get("shortName")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: homeObj?.get("name")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: "Adv"
+                homeObj?.get("name")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: homeObj?.get("shortName")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: "Adv"
             }
             val datePart = if (datePrefix.isNotEmpty()) "$datePrefix • " else ""
             recentResults.add("$datePart${if (isHome) "Dom" else "Ext"} vs $oppName : $teamG-$oppG ($resChar)")
@@ -1652,10 +1670,10 @@ class PronoRepository {
 
                 val matchMeta = root.safeObj("match")
                 val metaHome = matchMeta?.safeObj("homeTeam")?.let { h ->
-                    h.get("shortName")?.takeIf { !it.isJsonNull }?.asString ?: h.get("name")?.takeIf { !it.isJsonNull }?.asString
+                    h.get("name")?.takeIf { !it.isJsonNull }?.asString ?: h.get("shortName")?.takeIf { !it.isJsonNull }?.asString
                 } ?: sub.homeTeam
                 val metaAway = matchMeta?.safeObj("awayTeam")?.let { aw ->
-                    aw.get("shortName")?.takeIf { !it.isJsonNull }?.asString ?: aw.get("name")?.takeIf { !it.isJsonNull }?.asString
+                    aw.get("name")?.takeIf { !it.isJsonNull }?.asString ?: aw.get("shortName")?.takeIf { !it.isJsonNull }?.asString
                 } ?: sub.awayTeam
                 val metaComp = matchMeta?.safeObj("competition")?.get("name")?.takeIf { !it.isJsonNull }?.asString
                     ?: sub.league
@@ -1712,6 +1730,46 @@ class PronoRepository {
                     null,
                     "Render exécute encore l'ancienne version sans /api/analyses/${sub.id} (HTTP 404 Route introuvable) et l'historique 7 jours n'a que ${local.homeForm.count}/${local.awayForm.count} match(s). Déployez la mise à jour DRABO73 sur GitHub/Render."
                 )
+            }
+
+            // Repli automatique par identifiants officiels des équipes (sans saisie manuelle) sur HTTP 404/500
+            if (code == 404 || code >= 500) {
+                val cachedPair = cachedTeamIdsByMatch[sub.id]
+                val resolvedHomeId = cachedPair?.first?.takeIf { it > 0L } ?: ticket.homeTeamId
+                val resolvedAwayId = cachedPair?.second?.takeIf { it > 0L } ?: ticket.awayTeamId
+                if (resolvedHomeId > 0L && resolvedAwayId > 0L) {
+                    val customPayload = JsonObject().apply {
+                        addProperty("home", sub.homeTeam)
+                        addProperty("away", sub.awayTeam)
+                        addProperty("homeId", resolvedHomeId)
+                        addProperty("awayId", resolvedAwayId)
+                    }
+                    val (cCode, cBody) = httpJsonRequest("POST", "/api/analyses/custom", customPayload, null)
+                    if (cCode == 429) {
+                        val waitSec = registerRateLimitCooldown(extractRetryAfterSeconds(null, cBody))
+                        return AnalysisFetchResult(null, "Limite API HTTP 429 : patientez ${waitSec}s avant de réessayer.", retryAfterSeconds = waitSec)
+                    }
+                    if (cCode in 200..299) {
+                        val cRoot = parseJsonObjectSafe(cBody)
+                        val cAn = cRoot?.safeObj("analysis")
+                        if (cAn != null && cRoot.get("success")?.takeIf { !it.isJsonNull }?.asBoolean == true) {
+                            val parsedCustom = parseServerAnalysisDetail(
+                                a = cAn,
+                                fallbackMatchId = sub.id,
+                                fallbackMatchName = "${sub.homeTeam} vs ${sub.awayTeam}",
+                                fallbackComp = sub.league,
+                                fallbackUtc = ticket.dateDisplay,
+                                fallbackConf = ticket.confidencePercent
+                            )
+                            if (parsedCustom != null) {
+                                if (!parsedCustom.insufficientData) {
+                                    analysisCache[sub.id] = CachedAnalysisEntry(parsedCustom, System.currentTimeMillis())
+                                }
+                                return AnalysisFetchResult(parsedCustom, null)
+                            }
+                        }
+                    }
+                }
             }
 
             return AnalysisFetchResult(null, "HTTP $code : $errMsg")
@@ -2520,10 +2578,10 @@ class PronoRepository {
             val awayObj = m.get("awayTeam")?.takeIf { it.isJsonObject }?.asJsonObject
             val homeId = homeObj?.get("id")?.takeIf { !it.isJsonNull }?.asLong ?: -1L
             val awayId = awayObj?.get("id")?.takeIf { !it.isJsonNull }?.asLong ?: -1L
-            val homeName = homeObj?.get("shortName")?.takeIf { !it.isJsonNull }?.asString
-                ?: homeObj?.get("name")?.takeIf { !it.isJsonNull }?.asString ?: "Domicile"
-            val awayName = awayObj?.get("shortName")?.takeIf { !it.isJsonNull }?.asString
-                ?: awayObj?.get("name")?.takeIf { !it.isJsonNull }?.asString ?: "Extérieur"
+            val homeName = homeObj?.get("name")?.takeIf { !it.isJsonNull }?.asString
+                ?: homeObj?.get("shortName")?.takeIf { !it.isJsonNull }?.asString ?: "Domicile"
+            val awayName = awayObj?.get("name")?.takeIf { !it.isJsonNull }?.asString
+                ?: awayObj?.get("shortName")?.takeIf { !it.isJsonNull }?.asString ?: "Extérieur"
             val homeCrest = sanitizeHttpsUrl(homeObj?.get("crest")?.takeIf { !it.isJsonNull }?.asString)
             val awayCrest = sanitizeHttpsUrl(awayObj?.get("crest")?.takeIf { !it.isJsonNull }?.asString)
             val scoreObj = m.get("score")?.takeIf { it.isJsonObject }?.asJsonObject
@@ -2681,12 +2739,16 @@ class PronoRepository {
                     competitionEmblemUrl = compEmblem,
                     areaName = areaName,
                     areaFlagUrl = areaFlag,
+                    continent = resolveContinentName(m.get("continent")?.takeIf { !it.isJsonNull }?.asString, areaName, compName),
+                    country = m.get("country")?.takeIf { !it.isJsonNull }?.asString?.takeIf { it.isNotBlank() } ?: areaName.ifBlank { "International" },
                     venueName = venueName,
                     stadiumImageUrl = stadiumImgUrl,
                     homePlayerImageUrl = homePlayerImgUrl,
                     awayPlayerImageUrl = awayPlayerImgUrl,
                     homeTeamName = homeName,
                     awayTeamName = awayName,
+                    homeTeamId = if (homeId > 0L) homeId else 0L,
+                    awayTeamId = if (awayId > 0L) awayId else 0L,
                     homeCrestUrl = homeCrest,
                     awayCrestUrl = awayCrest,
                     scoreText = scoreStr,
@@ -2808,10 +2870,12 @@ class PronoRepository {
                 val venueName = m.get("venue")?.takeIf { !it.isJsonNull }?.asString?.trim().orEmpty()
                 val homeObj = m.get("homeTeam")?.takeIf { it.isJsonObject }?.asJsonObject
                 val awayObj = m.get("awayTeam")?.takeIf { it.isJsonObject }?.asJsonObject
-                val homeName = homeObj?.get("shortName")?.takeIf { !it.isJsonNull }?.asString
-                    ?: homeObj?.get("name")?.takeIf { !it.isJsonNull }?.asString ?: "Domicile"
-                val awayName = awayObj?.get("shortName")?.takeIf { !it.isJsonNull }?.asString
-                    ?: awayObj?.get("name")?.takeIf { !it.isJsonNull }?.asString ?: "Extérieur"
+                val homeId = homeObj?.get("id")?.takeIf { !it.isJsonNull }?.asLong ?: 0L
+                val awayId = awayObj?.get("id")?.takeIf { !it.isJsonNull }?.asLong ?: 0L
+                val homeName = homeObj?.get("name")?.takeIf { !it.isJsonNull }?.asString
+                    ?: homeObj?.get("shortName")?.takeIf { !it.isJsonNull }?.asString ?: "Domicile"
+                val awayName = awayObj?.get("name")?.takeIf { !it.isJsonNull }?.asString
+                    ?: awayObj?.get("shortName")?.takeIf { !it.isJsonNull }?.asString ?: "Extérieur"
                 val homeCrest = sanitizeHttpsUrl(homeObj?.get("crest")?.takeIf { !it.isJsonNull }?.asString)
                 val awayCrest = sanitizeHttpsUrl(awayObj?.get("crest")?.takeIf { !it.isJsonNull }?.asString)
                 val scoreObj = m.get("score")?.takeIf { it.isJsonObject }?.asJsonObject
@@ -2841,9 +2905,13 @@ class PronoRepository {
                         competitionEmblemUrl = compEmblem,
                         areaName = areaName,
                         areaFlagUrl = areaFlag,
+                        continent = resolveContinentName(m.get("continent")?.takeIf { !it.isJsonNull }?.asString, areaName, compName),
+                        country = m.get("country")?.takeIf { !it.isJsonNull }?.asString?.takeIf { it.isNotBlank() } ?: areaName.ifBlank { "International" },
                         venueName = venueName,
                         homeTeamName = homeName,
                         awayTeamName = awayName,
+                        homeTeamId = if (homeId > 0L) homeId else 0L,
+                        awayTeamId = if (awayId > 0L) awayId else 0L,
                         homeCrestUrl = homeCrest,
                         awayCrestUrl = awayCrest,
                         scoreText = "$hScore - $aScore",

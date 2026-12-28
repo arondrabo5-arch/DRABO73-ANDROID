@@ -37,5 +37,9 @@ data class PronoTicket(
     val pronoBtts: String = "",
     val pronoCorners: String = "",
     val matchAnalysis: MatchAnalysis? = null,
-    val cornersAvailable: Boolean = false
+    val cornersAvailable: Boolean = false,
+    val continent: String = "",
+    val country: String = "",
+    val homeTeamId: Long = 0L,
+    val awayTeamId: Long = 0L
 )

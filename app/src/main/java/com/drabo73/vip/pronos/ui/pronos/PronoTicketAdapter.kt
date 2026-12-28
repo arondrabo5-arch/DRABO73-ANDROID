@@ -365,6 +365,11 @@ class PronoTicketAdapter(
             }
 
             binding.tvOpenAnalysis.visibility = if (showAnalysisAction) View.VISIBLE else View.GONE
+            binding.tvOpenAnalysis.text = when {
+                isLocked -> "🔒 VIP"
+                ticket.hasAnalysis5m -> "✓ VOIR ANALYSE"
+                else -> "⚡ ANALYSER"
+            }
             binding.tvOpenAnalysis.setOnClickListener {
                 if (isLocked) onUnlockClicked() else onAnalyzeClicked(ticket)
             }

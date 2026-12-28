@@ -64,6 +64,11 @@ class PronosFragment : Fragment() {
     private var allTickets: List<PronoTicket> = emptyList()
     private var selectedCategory: TicketCategory? = null
     private var selectedDateKey: String? = null
+    private var selectedContinentFilter: String? = null
+    private var selectedCountryFilter: String? = null
+    private var selectedLeagueFilter: String? = null
+    private var worldFilterStrip: android.widget.HorizontalScrollView? = null
+    private var worldFilterContainer: LinearLayout? = null
     private var serverTodayOuagaKey: String? = null
     private var hasUserSelectedDate: Boolean = false
     private var screenCooldownJob: Job? = null
@@ -485,6 +490,145 @@ class PronosFragment : Fragment() {
         }
     }
 
+    private val worldContinents = listOf(
+        "Europe", "Afrique", "Asie", "Amérique du Nord", "Amérique du Sud", "Océanie", "International"
+    )
+
+    private fun ticketMatchesGeoFilter(t: PronoTicket): Boolean {
+        val cont = selectedContinentFilter
+        if (!cont.isNullOrBlank() && t.continent.ifBlank { "International" } != cont) return false
+        val ctry = selectedCountryFilter
+        if (!ctry.isNullOrBlank() && t.country.ifBlank { t.areaName.ifBlank { "International" } } != ctry) return false
+        val lg = selectedLeagueFilter
+        if (!lg.isNullOrBlank() && t.competitionName != lg) return false
+        return true
+    }
+
+    private fun ensureWorldFilterStrip(): LinearLayout? {
+        val b = _binding ?: return null
+        if (worldFilterContainer != null && worldFilterStrip?.parent != null) {
+            return worldFilterContainer
+        }
+        val parent = b.hsvDateStrip.parent as? LinearLayout ?: return null
+        val ctx = requireContext()
+        val density = resources.displayMetrics.density
+        val container = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, (4 * density).toInt(), 0, (4 * density).toInt())
+        }
+        val hsv = android.widget.HorizontalScrollView(ctx).apply {
+            isHorizontalScrollBarEnabled = false
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = (4 * density).toInt()
+            }
+            addView(container)
+        }
+        val insertIdx = parent.indexOfChild(b.hsvDateStrip) + 1
+        if (insertIdx > 0 && insertIdx <= parent.childCount) {
+            parent.addView(hsv, insertIdx)
+        } else {
+            parent.addView(hsv)
+        }
+        worldFilterStrip = hsv
+        worldFilterContainer = container
+        return container
+    }
+
+    private fun buildWorldFilterStrip(tickets: List<PronoTicket>) {
+        val container = ensureWorldFilterStrip() ?: return
+        container.removeAllViews()
+        worldFilterStrip?.visibility = if (currentMode == MODE_COMBINES || tickets.isEmpty()) View.GONE else View.VISIBLE
+        if (currentMode == MODE_COMBINES || tickets.isEmpty()) return
+
+        val ctx = requireContext()
+        val density = resources.displayMetrics.density
+        val padH = (10 * density).toInt()
+        val padV = (5 * density).toInt()
+        val marginEndPx = (6 * density).toInt()
+
+        fun addGeoChip(label: String, isSelected: Boolean, muted: Boolean = false, onClick: () -> Unit) {
+            val chip = TextView(ctx).apply {
+                text = label
+                textSize = 10f
+                setPadding(padH, padV, padH, padV)
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { marginEnd = marginEndPx }
+                if (isSelected) {
+                    setBackgroundResource(R.drawable.bg_chip_selected)
+                    setTextColor(resources.getColor(android.R.color.black, null))
+                    setTypeface(null, android.graphics.Typeface.BOLD)
+                } else {
+                    setBackgroundResource(R.drawable.bg_chip_unselected)
+                    setTextColor(if (muted) 0xFF777777.toInt() else resources.getColor(R.color.text_secondary, null))
+                }
+                setOnClickListener { onClick() }
+            }
+            container.addView(chip)
+        }
+
+        addGeoChip("Monde (${tickets.size})", selectedContinentFilter == null && selectedCountryFilter == null && selectedLeagueFilter == null) {
+            selectedContinentFilter = null
+            selectedCountryFilter = null
+            selectedLeagueFilter = null
+            buildDateStrip(allTickets)
+            filterTickets()
+        }
+
+        for (cont in worldContinents) {
+            val cnt = tickets.count { it.continent.ifBlank { "International" } == cont }
+            val shortLbl = when (cont) {
+                "Amérique du Nord" -> "Amér. Nord"
+                "Amérique du Sud" -> "Amér. Sud"
+                "International" -> "Inter."
+                else -> cont
+            }
+            addGeoChip("$shortLbl ($cnt)", selectedContinentFilter == cont, muted = cnt == 0 && selectedContinentFilter != cont) {
+                selectedContinentFilter = if (selectedContinentFilter == cont) null else cont
+                selectedCountryFilter = null
+                selectedLeagueFilter = null
+                buildDateStrip(allTickets)
+                filterTickets()
+            }
+        }
+
+        val scopedForPickers = tickets.filter { selectedContinentFilter == null || it.continent.ifBlank { "International" } == selectedContinentFilter }
+        val countries = scopedForPickers.map { it.country.ifBlank { it.areaName.ifBlank { "International" } } }.distinct().sorted()
+        addGeoChip("Pays: ${selectedCountryFilter ?: "Tous (${countries.size})"}", selectedCountryFilter != null) {
+            val options = (listOf("Tous les pays") + countries).toTypedArray()
+            AlertDialog.Builder(ctx, R.style.Theme_Drabo73VipPronos_Dialog)
+                .setTitle("Filtrer par pays")
+                .setItems(options) { _, idx ->
+                    selectedCountryFilter = if (idx == 0) null else countries[idx - 1]
+                    selectedLeagueFilter = null
+                    buildDateStrip(allTickets)
+                    filterTickets()
+                }
+                .show()
+        }
+
+        val leagues = scopedForPickers
+            .filter { selectedCountryFilter == null || it.country.ifBlank { it.areaName.ifBlank { "International" } } == selectedCountryFilter }
+            .map { it.competitionName.ifBlank { "Autre" } }
+            .distinct()
+            .sorted()
+        addGeoChip("Ligue: ${selectedLeagueFilter ?: "Toutes (${leagues.size})"}", selectedLeagueFilter != null) {
+            val options = (listOf("Tous les championnats") + leagues).toTypedArray()
+            AlertDialog.Builder(ctx, R.style.Theme_Drabo73VipPronos_Dialog)
+                .setTitle("Filtrer par championnat")
+                .setItems(options) { _, idx ->
+                    selectedLeagueFilter = if (idx == 0) null else leagues[idx - 1]
+                    buildDateStrip(allTickets)
+                    filterTickets()
+                }
+                .show()
+        }
+    }
+
     private fun buildDateStrip(tickets: List<PronoTicket>) {
         val b = _binding ?: return
         b.llDateContainer.removeAllViews()
@@ -545,9 +689,10 @@ class PronosFragment : Fragment() {
         addDateChip(todayKey, "Aujourd'hui ($todayCount)")
         for (dk in orderedDates) {
             if (dk == todayKey) continue
-            val count = tickets.count { it.dateKey == dk }
+            val count = tickets.count { it.dateKey == dk && ticketMatchesGeoFilter(it) }
             addDateChip(dk, "${formatDateChipLabel(dk)} ($count)")
         }
+        buildWorldFilterStrip(tickets)
     }
 
     private fun buildCombinedTicketsFromReal(source: List<PronoTicket>): List<PronoTicket> {
@@ -1130,10 +1275,11 @@ class PronosFragment : Fragment() {
     private fun filterTickets() {
         val b = _binding ?: return
 
+        val geoFilteredAll = allTickets.filter { ticketMatchesGeoFilter(it) }
         val dateFiltered = if (selectedDateKey == null) {
-            allTickets
+            geoFilteredAll
         } else {
-            allTickets.filter { it.dateKey == selectedDateKey }
+            geoFilteredAll.filter { it.dateKey == selectedDateKey }
         }
 
         val combinedList = if (currentMode == MODE_COMBINES || selectedCategory == TicketCategory.FUN) {
@@ -1220,14 +1366,14 @@ class PronosFragment : Fragment() {
             (selectedDateKey == null || selectedDateKey == todayKeyNow)
 
         if (showSplitSections) {
-            val todayMatches = allTickets
+            val todayMatches = geoFilteredAll
                 .filter { it.dateKey == todayKeyNow }
                 .sortedWith(
                     compareBy<PronoTicket> { getCompetitionPriority(it.competitionName) }
                         .thenBy { it.competitionName }
                         .thenBy { it.kickoffTime }
                 )
-            val upcomingMatches = allTickets
+            val upcomingMatches = geoFilteredAll
                 .filter { it.dateKey > todayKeyNow }
                 .sortedWith(
                     compareBy<PronoTicket> { it.dateKey }
@@ -1284,6 +1430,8 @@ class PronosFragment : Fragment() {
         super.onDestroyView()
         screenCooldownJob?.cancel()
         autoRefreshJob?.cancel()
+        worldFilterStrip = null
+        worldFilterContainer = null
         _binding = null
     }
 
