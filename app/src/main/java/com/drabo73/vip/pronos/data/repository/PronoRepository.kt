@@ -2297,7 +2297,8 @@ class PronoRepository {
                 try { httpGetWithMeta("/api/matches$todayQueryPrefetch") } catch (_: Exception) { null }
             }
         } else null
-        val upResp = httpGetWithMeta("/api/matches/upcoming$refreshQuery")
+        val upcomingQuery = if (forceRefresh) "?days=10&refresh=1" else "?days=10"
+        val upResp = httpGetWithMeta("/api/matches/upcoming$upcomingQuery")
         val upCode = upResp.code
         val upBody = upResp.body
         if (upCode != 200) {
@@ -2419,7 +2420,7 @@ class PronoRepository {
         val ownerToken = if (prefs.isOwnerAdmin) prefs.ownerSessionToken else null
         if (getRemainingCooldownSeconds() == 0) {
             try {
-                val bulkLimit = matchesArray.size().coerceIn(30, 80)
+                val bulkLimit = matchesArray.size().coerceIn(30, 250)
                 val bulkQuery = if (forceRefresh) "?limit=$bulkLimit&refresh=1" else "?limit=$bulkLimit"
                 val anResp = httpGetWithMeta("/api/analyses$bulkQuery", ownerToken)
                 if (anResp.code == 200) {
@@ -2933,16 +2934,17 @@ class PronoRepository {
     }
 
     suspend fun verifyStoredOwnerSession(ownerToken: String): OwnerSessionCheckResult = withContext(Dispatchers.IO) {
-        if (ownerToken.isBlank()) return@withContext OwnerSessionCheckResult(valid = false, explicitRejected = true)
+        val cleanToken = Constants.stripInvisibleChars(ownerToken).trim()
+        if (cleanToken.isBlank()) return@withContext OwnerSessionCheckResult(valid = false, explicitRejected = true)
         try {
-            var (code, body) = httpGetWithAuth("/api/owner/access", ownerToken)
+            var (code, body) = httpGetWithAuth("/api/owner/access", cleanToken)
             if (code == 404 || code == 405) {
-                val fallback1 = httpGetWithAuth("/api/owner/verify", ownerToken)
+                val fallback1 = httpGetWithAuth("/api/owner/verify", cleanToken)
                 code = fallback1.first
                 body = fallback1.second
             }
             if (code == 404 || code == 405) {
-                val fallback2 = httpGetWithAuth("/api/vip/owner-status", ownerToken)
+                val fallback2 = httpGetWithAuth("/api/vip/owner-status", cleanToken)
                 code = fallback2.first
                 body = fallback2.second
             }
@@ -2995,21 +2997,27 @@ class PronoRepository {
         identifier: String,
         passcode: String
     ): OwnerVerifyResult = withContext(Dispatchers.IO) {
-        if (!Constants.isOwnerLoginIdentifier(identifier)) {
+        val cleanIdentifier = Constants.stripInvisibleChars(identifier).trim()
+        val cleanPasscode = Constants.stripInvisibleChars(passcode).trim()
+        if (cleanIdentifier.isBlank()) {
             return@withContext OwnerVerifyResult(
                 ok = false,
-                message = "Identifiant Propriétaire invalide. Utilisez ARON73 ou DRABO ARON."
+                message = "Saisissez votre identifiant (ARON73 ou DRABO ARON) et votre code secret."
             )
         }
-        if (passcode.isBlank()) {
+        if (!Constants.isOwnerLoginIdentifier(cleanIdentifier)) {
+            return@withContext OwnerVerifyResult(
+                ok = false,
+                message = "Identifiant Propriétaire invalide. Utilisez ARON73 ou DRABO ARON (et saisissez votre mot de passe dans le second champ)."
+            )
+        }
+        if (cleanPasscode.isBlank()) {
             return@withContext OwnerVerifyResult(
                 ok = false,
                 message = "Code secret Propriétaire requis."
             )
         }
         try {
-            val cleanPasscode = passcode.trim()
-            val cleanIdentifier = identifier.trim()
             val payload = JsonObject().apply {
                 addProperty("identifier", cleanIdentifier)
                 addProperty("identifiant", cleanIdentifier)
@@ -3096,27 +3104,33 @@ class PronoRepository {
                 val duo = couponsObj.safeArr("duo") ?: JsonArray()
                 val trio = couponsObj.safeArr("trio") ?: JsonArray()
                 val sb = StringBuilder()
-                fun appendSection(title: String, arr: JsonArray) {
-                    sb.append(title).append(" (").append(arr.size()).append(")\n")
-                    if (arr.size() == 0) {
-                        sb.append("  Indisponible sur l'historique actuel.\n")
+                val maxAuto = (json.get("maxMatchesPerAutoCoupon")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asInt ?: 3).coerceIn(1, 3)
+                val metaObj = json.safeObj("couponMeta")
+                fun appendSection(title: String, arr: JsonArray, metaKey: String?) {
+                    val capped = (0 until minOf(arr.size(), maxAuto)).map { arr.get(it) }
+                    sb.append(title).append(" (").append(capped.size).append("/").append(maxAuto).append(" max)\n")
+                    if (capped.isEmpty()) {
+                        val refusal = metaKey?.let { metaObj?.safeObj(it)?.get("refusalReason")?.takeIf { r -> !r.isJsonNull }?.asString }
+                        sb.append("  ").append(refusal ?: "Indisponible sur l'historique actuel (aucun pick faible forcé).").append("\n")
                     } else {
-                        arr.forEach { el ->
+                        capped.forEach { el ->
                             val o = el.takeIf { it.isJsonObject }?.asJsonObject ?: return@forEach
                             val matchName = o.get("matchName")?.takeIf { !it.isJsonNull }?.asString ?: "-"
                             val pick = o.get("pick")?.takeIf { !it.isJsonNull }?.asString ?: "-"
-                            val conf = o.get("confidence")?.takeIf { !it.isJsonNull }?.asInt ?: 0
+                            val prob = o.get("probabilityPct")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asDouble
+                            val conf = prob?.let { String.format(Locale.US, "%.1f", it) }
+                                ?: (o.get("confidence")?.takeIf { !it.isJsonNull }?.asInt ?: 0).toString()
                             sb.append("  • ").append(matchName).append(" → ").append(pick).append(" (").append(conf).append("%)\n")
                         }
                     }
                 }
-                appendSection("🛡️ Coupon Sécurité", sec)
-                appendSection("⚡ Coupon Duo", duo)
-                appendSection("🔥 Coupon Trio", trio)
+                appendSection("🛡️ Coupon Sécurité", sec, "securite")
+                appendSection("⚡ Coupon Duo", duo, "duo")
+                appendSection("🔥 Coupon Trio", trio, "trio")
                 val cornersArr = couponsObj.safeArr("corners") ?: JsonArray()
                 val cornersVipObj = json.safeObj("cornersVip")
                 if (cornersArr.size() > 0) {
-                    appendSection("🚩 CORNERS VIP (6.5 → 11.5)", cornersArr)
+                    appendSection("🚩 CORNERS VIP (6.5 → 11.5)", cornersArr, null)
                 } else {
                     val cReason = cornersVipObj?.get("reason")?.takeIf { !it.isJsonNull }?.asString
                         ?: "DONNÉES INDISPONIBLES : aucune statistique réelle API-Football v3 disponible."

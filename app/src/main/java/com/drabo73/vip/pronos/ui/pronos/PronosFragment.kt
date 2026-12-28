@@ -91,8 +91,9 @@ class PronosFragment : Fragment() {
     ): View {
         _binding = FragmentPronosBinding.inflate(inflater, container, false)
         currentMode = arguments?.getString(ARG_MODE) ?: MODE_HOME
-        if (selectedDateKey == null && !hasUserSelectedDate) {
-            selectedDateKey = getTodayOuagaDateKey()
+        if (!hasUserSelectedDate) {
+            // Afficher par défaut TOUS les vrais matchs disponibles (aujourd'hui + 10 prochains jours)
+            selectedDateKey = null
         }
         return binding.root
     }
@@ -489,10 +490,8 @@ class PronosFragment : Fragment() {
         b.tvDateStripTitle.visibility = View.VISIBLE
         b.hsvDateStrip.visibility = View.VISIBLE
 
-        if (!hasUserSelectedDate && selectedDateKey == null) {
-            selectedDateKey = todayKey
-        } else if (selectedDateKey != null && selectedDateKey != todayKey && !orderedDates.contains(selectedDateKey)) {
-            selectedDateKey = todayKey
+        if (selectedDateKey != null && selectedDateKey != todayKey && !orderedDates.contains(selectedDateKey)) {
+            selectedDateKey = null
         }
 
         val ctx = requireContext()
@@ -533,7 +532,8 @@ class PronosFragment : Fragment() {
             b.llDateContainer.addView(chip)
         }
 
-        // Toujours placer Aujourd'hui en premier (sélectionné automatiquement à l'ouverture)
+        // Afficher "Toutes (N)" en premier (sélectionné par défaut) pour voir aujourd'hui + 10 prochains jours
+        addDateChip(null, "Toutes (${tickets.size})")
         val todayCount = tickets.count { it.dateKey == todayKey }
         addDateChip(todayKey, "Aujourd'hui ($todayCount)")
         for (dk in orderedDates) {
@@ -541,7 +541,6 @@ class PronosFragment : Fragment() {
             val count = tickets.count { it.dateKey == dk }
             addDateChip(dk, "${formatDateChipLabel(dk)} ($count)")
         }
-        addDateChip(null, "Toutes (${tickets.size})")
     }
 
     private fun buildCombinedTicketsFromReal(source: List<PronoTicket>): List<PronoTicket> {
@@ -570,11 +569,11 @@ class PronosFragment : Fragment() {
                 hasAnalysis5m = true,
                 competitionName = "🛡️ COUPON SÉCURITÉ OFFICIEL",
                 pronosticSummary = "2 sélections les plus sûres (Poisson 5M) • Qualité $avgConfSec/100",
-                matches = secMatches.flatMap { it.matches }
+                matches = secMatches.flatMap { it.matches }.take(3)
             )
         )
 
-        val duoMatches = if (pool.size >= 4) pool.subList(1, 3) else pool.take(2)
+        val duoMatches = if (pool.size >= 4) pool.subList(2, 4) else if (pool.size >= 3) listOf(pool[1], pool[2]) else pool.take(2)
         val avgConfDuo = (duoMatches.sumOf { it.confidencePercent } / duoMatches.size).coerceIn(45, 92)
         list.add(
             PronoTicket(
@@ -588,7 +587,7 @@ class PronosFragment : Fragment() {
                 hasAnalysis5m = true,
                 competitionName = "⚡ COMBINÉ DUO VIP",
                 pronosticSummary = "2 sélections Poisson validées • Qualité moy. $avgConfDuo/100",
-                matches = duoMatches.flatMap { it.matches }
+                matches = duoMatches.flatMap { it.matches }.take(3)
             )
         )
 
@@ -607,7 +606,7 @@ class PronosFragment : Fragment() {
                     hasAnalysis5m = true,
                     competitionName = "🔥 COMBINÉ TRIO VIP GOLD",
                     pronosticSummary = "3 sélections Poisson • Qualité moy. $avgConfTrio/100",
-                    matches = trioMatches.flatMap { it.matches }
+                    matches = trioMatches.flatMap { it.matches }.take(3)
                 )
             )
         }
@@ -627,7 +626,7 @@ class PronosFragment : Fragment() {
                     hasAnalysis5m = true,
                     competitionName = "🚩 CORNERS VIP OFFICIEL",
                     pronosticSummary = "Corners réels vérifiés (seuils 6.5 à 11.5 • Poisson indépendant)",
-                    matches = topCorners.flatMap { it.matches }
+                    matches = topCorners.flatMap { it.matches }.take(3)
                 )
             )
         }
@@ -1073,9 +1072,6 @@ class PronosFragment : Fragment() {
             if (cachedSnap != null && cachedSnap.tickets.isNotEmpty()) {
                 if (cachedSnap.serverTodayOuagaKey.isNotBlank()) {
                     serverTodayOuagaKey = cachedSnap.serverTodayOuagaKey
-                    if (!hasUserSelectedDate) {
-                        selectedDateKey = cachedSnap.serverTodayOuagaKey
-                    }
                 }
                 allTickets = cachedSnap.tickets.distinctBy { it.id }
                 lastSyncLabel = if (cachedSnap.lastSyncedGmt.isNotBlank()) "${cachedSnap.lastSyncedGmt} (cache)" else "cache"
@@ -1099,9 +1095,6 @@ class PronosFragment : Fragment() {
                 if (!isAdded) return@launch
                 if (result.serverTodayOuagaKey.isNotBlank()) {
                     serverTodayOuagaKey = result.serverTodayOuagaKey
-                    if (!hasUserSelectedDate) {
-                        selectedDateKey = result.serverTodayOuagaKey
-                    }
                 }
                 allTickets = result.tickets.distinctBy { it.id }
                 lastErrorMessage = result.errorMessage
