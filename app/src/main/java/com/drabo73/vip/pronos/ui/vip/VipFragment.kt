@@ -16,6 +16,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.AdapterView
 import android.widget.ArrayAdapter
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -417,48 +418,101 @@ class VipFragment : Fragment() {
             setPadding(48, 32, 48, 16)
         }
         val tvInfo = TextView(ctx).apply {
-            text = "✓ Compte Propriétaire ARON73 / DRABO ARON reconnu.\nStatut accordé : ADMIN + VIP ILLIMITÉ À VIE • Sans code VIP ni paiement Orange Money / Wave.\n(Authentification requise via OWNER_ACCESS_CODE configuré sur Render.)"
+            text = "✓ Compte Propriétaire ARON73 / DRABO ARON.\nStatut accordé : ADMIN + VIP ILLIMITÉ À VIE • Sans code VIP ni paiement Orange Money / Wave.\n(Vérification sécurisée côté serveur via OWNER_ACCESS_CODE.)"
             textSize = 12f
             setTextColor(ContextCompat.getColor(requireContext(), R.color.gold_bright))
-            setPadding(0, 0, 0, 16)
+            setPadding(0, 0, 0, 20)
         }
-        val safePrefill = if (Constants.isOwnerLoginIdentifier(prefillIdentifier)) prefillIdentifier.trim() else Constants.OWNER_ALIAS
+        val lblId = TextView(ctx).apply {
+            text = "1. Identifiant Propriétaire (ARON73 ou DRABO ARON)"
+            textSize = 11f
+            setTextColor(ContextCompat.getColor(requireContext(), R.color.text_white))
+        }
+        val safePrefill = if (Constants.isOwnerLoginIdentifier(prefillIdentifier)) Constants.stripInvisibleChars(prefillIdentifier).trim() else Constants.OWNER_ALIAS
         val etIdentifier = EditText(ctx).apply {
-            hint = "Identifiant Propriétaire (ARON73 ou DRABO ARON)"
+            hint = "ARON73 ou DRABO ARON"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
             setText(safePrefill)
+            setSingleLine(true)
+        }
+        val lblPass = TextView(ctx).apply {
+            text = "2. Code secret Propriétaire (mot de passe Render)"
+            textSize = 11f
+            setTextColor(ContextCompat.getColor(requireContext(), R.color.text_white))
+            setPadding(0, 16, 0, 0)
         }
         val etPasscode = EditText(ctx).apply {
-            hint = "Code secret Propriétaire (min. 6 caractères)"
+            hint = "Saisissez votre code secret Propriétaire"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+        }
+        val cbShow = CheckBox(ctx).apply {
+            text = "Afficher le code secret"
+            textSize = 12f
+            setTextColor(ContextCompat.getColor(requireContext(), R.color.text_white))
+            setOnCheckedChangeListener { _, checked ->
+                val cursor = etPasscode.selectionEnd
+                etPasscode.inputType = if (checked) {
+                    InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                } else {
+                    InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+                }
+                if (cursor >= 0 && cursor <= (etPasscode.text?.length ?: 0)) {
+                    etPasscode.setSelection(cursor)
+                }
+            }
+        }
+        val tvError = TextView(ctx).apply {
+            textSize = 12f
+            setTextColor(0xFFFCA5A5.toInt())
+            visibility = View.GONE
+            setPadding(0, 12, 0, 0)
         }
         container.addView(tvInfo)
+        container.addView(lblId)
         container.addView(etIdentifier)
+        container.addView(lblPass)
         container.addView(etPasscode)
+        container.addView(cbShow)
+        container.addView(tvError)
 
-        AlertDialog.Builder(ctx, R.style.Theme_Drabo73VipPronos_Dialog)
+        val dialog = AlertDialog.Builder(ctx, R.style.Theme_Drabo73VipPronos_Dialog)
             .setTitle("👑 CONNEXION PROPRIÉTAIRE ADMIN")
             .setView(container)
-            .setPositiveButton("Authentifier") { _, _ ->
-                val idVal = etIdentifier.text.toString().trim()
-                val passVal = etPasscode.text.toString().trim()
+            .setPositiveButton("Authentifier", null)
+            .setNegativeButton("Annuler", null)
+            .create()
+
+        dialog.setOnShowListener {
+            val btnAuth = dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            btnAuth.setOnClickListener {
+                val idVal = Constants.stripInvisibleChars(etIdentifier.text.toString()).trim()
+                val passVal = Constants.stripInvisibleChars(etPasscode.text.toString()).trim()
+                tvError.visibility = View.GONE
+                btnAuth.isEnabled = false
+                btnAuth.text = "Vérification..."
                 viewLifecycleOwner.lifecycleScope.launch {
                     val res = repository.verifyOwnerAccess(idVal, passVal)
                     if (!isAdded) return@launch
+                    btnAuth.isEnabled = true
+                    btnAuth.text = "Authentifier"
                     if (res.ok && !res.ownerToken.isNullOrBlank()) {
                         Drabo73Application.instance.preferencesManager.activateVerifiedOwnerSession(
                             token = res.ownerToken,
                             email = res.ownerEmail ?: Constants.OWNER_EMAIL
                         )
-                        Toast.makeText(requireContext(), res.message, Toast.LENGTH_LONG).show()
+                        Toast.makeText(requireContext(), "DRABO ARON • ADMINISTRATEUR PROPRIÉTAIRE • VIP À VIE ACTIVÉ 👑", Toast.LENGTH_LONG).show()
                         (activity as? MainActivity)?.updateVipBadge()
                         if (_binding != null) refreshUi()
+                        dialog.dismiss()
                     } else {
-                        Toast.makeText(requireContext(), res.message, Toast.LENGTH_LONG).show()
+                        tvError.text = res.message
+                        tvError.visibility = View.VISIBLE
                     }
                 }
             }
-            .setNegativeButton("Annuler", null)
-            .show()
+        }
+        dialog.show()
     }
 
     private fun showOwnerAdminDialog() {
@@ -1073,7 +1127,7 @@ class VipFragment : Fragment() {
         val isVip = prefs.isVip
         if (prefs.isOwnerAdmin) {
             binding.tvVipSub.text = "ADMIN • VIP ILLIMITÉ • Portefeuille ${Constants.OFFICIAL_PAYMENT_PHONE_DISPLAY} • Accès gratuit à vie"
-            binding.tvCurrentVipStatus.text = "👑 ADMIN ARON73 • VIP À VIE (ADMIN_LIFETIME) — DRABO ARON\n✓ Toutes analyses & Poisson 5M • 1N2 & 1X/X2/12 • 3 scores exacts • +1.5/+2.5 & BTTS • 1ère MT officielle • Coupons Sécurité/Duo/Trio • Historique complet • Toutes compétitions V4 • Zéro limite • Zéro pub • Zéro paiement"
+            binding.tvCurrentVipStatus.text = "DRABO ARON\nADMINISTRATEUR PROPRIÉTAIRE\nVIP À VIE ACTIVÉ 👑\n✓ Identifiant : ARON73 • Toutes analyses & Poisson 5M • 1N2 & 1X/X2/12 • 3 scores exacts • +1.5/+2.5 & BTTS • 1ère MT officielle • Coupons Sécurité/Duo/Trio • Historique complet • Toutes compétitions V4 • Zéro limite • Zéro pub • Zéro paiement"
             binding.tvCurrentVipStatus.setBackgroundResource(R.drawable.bg_gold_gradient)
             binding.tvCurrentVipStatus.setTextColor(resources.getColor(android.R.color.black, null))
             binding.btnOwnerAdminLogin.text = "👑 Espace Admin & Coupons Duo/Trio/Sécurité (ARON73)"

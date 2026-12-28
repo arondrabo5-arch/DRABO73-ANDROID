@@ -99,7 +99,7 @@ class PreferencesManager(context: Context) {
             .putString(Constants.KEY_OWNER_SESSION_TOKEN, token)
             .putBoolean(Constants.KEY_IS_OWNER_ADMIN, true)
             .putString(Constants.KEY_OWNER_EMAIL, email)
-            .apply()
+            .commit()
     }
 
     fun activateStandardVipPass(code: String) {
@@ -130,6 +130,6 @@ class PreferencesManager(context: Context) {
             .remove(Constants.KEY_OWNER_EMAIL)
             .putBoolean(Constants.KEY_IS_VIP, false)
             .remove(Constants.KEY_VIP_CODE)
-            .apply()
+            .commit()
     }
 }

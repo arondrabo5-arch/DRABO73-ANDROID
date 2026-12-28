@@ -286,7 +286,14 @@ class PronosFragment : Fragment() {
         upcomingAdapter = PronoTicketAdapter(
             isUserVip = Drabo73Application.instance.preferencesManager.isVip,
             onUnlockClicked = { (activity as? MainActivity)?.navigateToVip() },
-            onAnalyzeClicked = { ticket -> openPoissonAnalysisDialog(ticket) }
+            onAnalyzeClicked = { ticket -> openPoissonAnalysisDialog(ticket) },
+            showDateHeaders = true,
+            dateHeaderFormatter = { dk, count ->
+                val dayLbl = formatDateChipLabel(dk).uppercase(Locale.FRANCE)
+                val datePart = if (dk.length == 10) " • ${dk.substring(8, 10)}/${dk.substring(5, 7)}" else ""
+                val plural = if (count > 1) "matchs" else "match"
+                "📅 $dayLbl$datePart ($count $plural)"
+            }
         )
         binding.rvUpcomingMatches.layoutManager = LinearLayoutManager(requireContext())
         binding.rvUpcomingMatches.adapter = upcomingAdapter
@@ -1232,7 +1239,7 @@ class PronosFragment : Fragment() {
             val todayDateShort = if (todayKeyNow.length == 10) {
                 "${todayKeyNow.substring(8, 10)}/${todayKeyNow.substring(5, 7)}"
             } else ""
-            b.tvTodaySectionHeader.text = "⚽ MATCHS DU JOUR ($todayDateShort • ${todayMatches.size})"
+            b.tvTodaySectionHeader.text = "⚽ AUJOURD'HUI • $todayDateShort (${todayMatches.size})"
             b.tvTodaySectionHeader.visibility = View.VISIBLE
             if (todayMatches.isNotEmpty()) {
                 b.tvTodaySectionEmpty.visibility = View.GONE
@@ -1246,7 +1253,7 @@ class PronosFragment : Fragment() {
             }
 
             if (upcomingMatches.isNotEmpty()) {
-                b.tvUpcomingSectionHeader.text = "📅 PROCHAINS MATCHS (${upcomingMatches.size})"
+                b.tvUpcomingSectionHeader.text = "📅 DEMAIN & JOURS SUIVANTS (${upcomingMatches.size})"
                 b.tvUpcomingSectionHeader.visibility = View.VISIBLE
                 b.rvUpcomingMatches.visibility = View.VISIBLE
                 upcomingAdapter.submitList(upcomingMatches, isVipNow)

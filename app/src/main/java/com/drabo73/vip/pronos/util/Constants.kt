@@ -20,16 +20,27 @@ object Constants {
 
     val OWNER_IDENTIFIERS = setOf(
         "draboaron56@gmail.com",
+        "draboaron56",
         "drabo aron",
         "aron drabo",
         "aron73",
         "aron 73",
         "drabo73",
         "drabo 73",
+        "admin aron73",
+        "admin drabo aron",
+        "proprietaire aron73",
+        "owner aron73",
+        "aron73 admin",
         "drabo aron / aron73",
         "22667194768",
         "67194768"
     )
+
+    fun stripInvisibleChars(raw: String?): String {
+        if (raw.isNullOrEmpty()) return ""
+        return raw.replace(Regex("[\u200B-\u200D\uFEFF\u00A0]"), "")
+    }
 
     private val RESERVED_OWNER_COMPACT_TOKENS = listOf(
         "draboaron56gmailcom",
@@ -43,9 +54,10 @@ object Constants {
     )
 
     fun isOwnerLoginIdentifier(raw: String?): Boolean {
-        if (raw.isNullOrBlank()) return false
-        val normalized = java.text.Normalizer.normalize(raw, java.text.Normalizer.Form.NFD)
-            .replace(Regex("[\\u0300-\\u036f]"), "")
+        val cleaned = stripInvisibleChars(raw)
+        if (cleaned.isBlank()) return false
+        val normalized = java.text.Normalizer.normalize(cleaned, java.text.Normalizer.Form.NFD)
+            .replace(Regex("[\u0300-\u036f]"), "")
             .trim()
             .lowercase()
             .replace(Regex("\\s+"), " ")
@@ -55,6 +67,13 @@ object Constants {
             compact == "arondrabo" ||
             compact == "aron73" ||
             compact == "drabo73" ||
+            compact == "draboaron73" ||
+            compact == "draboaron56" ||
+            compact == "adminaron73" ||
+            compact == "admindraboaron" ||
+            compact == "proprietairearon73" ||
+            compact == "owneraron73" ||
+            compact == "aron73admin" ||
             compact == "draboaron56gmailcom" ||
             compact == "draboaronaron73" ||
             compact == "22667194768" ||
@@ -65,7 +84,7 @@ object Constants {
         if (raw.isNullOrBlank()) return false
         if (isOwnerLoginIdentifier(raw)) return true
         val compact = java.text.Normalizer.normalize(raw, java.text.Normalizer.Form.NFD)
-            .replace(Regex("[\\u0300-\\u036f]"), "")
+            .replace(Regex("[\u0300-\u036f]"), "")
             .lowercase()
             .replace(Regex("[^a-z0-9]"), "")
         return RESERVED_OWNER_COMPACT_TOKENS.any { tok -> compact.contains(tok) }

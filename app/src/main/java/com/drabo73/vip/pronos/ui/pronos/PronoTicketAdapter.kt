@@ -1,6 +1,7 @@
 package com.drabo73.vip.pronos.ui.pronos
 
 import android.graphics.Color
+import android.graphics.Typeface
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
@@ -19,19 +20,65 @@ class PronoTicketAdapter(
     private var isUserVip: Boolean,
     private val onUnlockClicked: () -> Unit,
     private val onAnalyzeClicked: (PronoTicket) -> Unit = {},
-    private val showAnalysisAction: Boolean = true
-) : RecyclerView.Adapter<PronoTicketAdapter.TicketViewHolder>() {
+    private val showAnalysisAction: Boolean = true,
+    private val showDateHeaders: Boolean = false,
+    private val dateHeaderFormatter: ((String, Int) -> String)? = null
+) : RecyclerView.Adapter<RecyclerView.ViewHolder>() {
 
-    private val tickets = mutableListOf<PronoTicket>()
+    companion object {
+        private const val VIEW_TYPE_HEADER = 0
+        private const val VIEW_TYPE_TICKET = 1
+    }
+
+    private val rows = mutableListOf<Any>()
 
     fun submitList(newTickets: List<PronoTicket>, isVip: Boolean) {
         this.isUserVip = isVip
-        tickets.clear()
-        tickets.addAll(newTickets)
+        rows.clear()
+        if (showDateHeaders && newTickets.isNotEmpty()) {
+            val countsByDate = newTickets.groupingBy { it.dateKey }.eachCount()
+            var lastDateKey: String? = null
+            for (ticket in newTickets) {
+                val dk = ticket.dateKey
+                if (dk != lastDateKey) {
+                    val count = countsByDate[dk] ?: 0
+                    val label = dateHeaderFormatter?.invoke(dk, count)
+                        ?: "${dk.ifBlank { "AUTRES DATES" }} ($count match${if (count > 1) "s" else ""})"
+                    rows.add(label)
+                    lastDateKey = dk
+                }
+                rows.add(ticket)
+            }
+        } else {
+            rows.addAll(newTickets)
+        }
         notifyDataSetChanged()
     }
 
-    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): TicketViewHolder {
+    override fun getItemViewType(position: Int): Int {
+        return if (rows[position] is String) VIEW_TYPE_HEADER else VIEW_TYPE_TICKET
+    }
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): RecyclerView.ViewHolder {
+        if (viewType == VIEW_TYPE_HEADER) {
+            val density = parent.resources.displayMetrics.density
+            val tv = TextView(parent.context).apply {
+                layoutParams = RecyclerView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply {
+                    topMargin = (10 * density).toInt()
+                    bottomMargin = (4 * density).toInt()
+                }
+                setPadding((12 * density).toInt(), (8 * density).toInt(), (12 * density).toInt(), (8 * density).toInt())
+                setBackgroundResource(R.drawable.bg_chip_unselected)
+                setTextColor(Color.parseColor("#F5D77F"))
+                textSize = 12f
+                typeface = Typeface.DEFAULT_BOLD
+                letterSpacing = 0.04f
+            }
+            return DateHeaderViewHolder(tv)
+        }
         val binding = ItemPronoTicketBinding.inflate(
             LayoutInflater.from(parent.context),
             parent,
@@ -40,11 +87,22 @@ class PronoTicketAdapter(
         return TicketViewHolder(binding)
     }
 
-    override fun onBindViewHolder(holder: TicketViewHolder, position: Int) {
-        holder.bind(tickets[position])
+    override fun onBindViewHolder(holder: RecyclerView.ViewHolder, position: Int) {
+        val item = rows[position]
+        if (holder is DateHeaderViewHolder && item is String) {
+            holder.bind(item)
+        } else if (holder is TicketViewHolder && item is PronoTicket) {
+            holder.bind(item)
+        }
     }
 
-    override fun getItemCount(): Int = tickets.size
+    override fun getItemCount(): Int = rows.size
+
+    class DateHeaderViewHolder(private val textView: TextView) : RecyclerView.ViewHolder(textView) {
+        fun bind(label: String) {
+            textView.text = label
+        }
+    }
 
     private fun extractInitials(teamName: String, fallback: String): String {
         val words = teamName.trim().split(Regex("\\s+")).filter { it.isNotBlank() }
