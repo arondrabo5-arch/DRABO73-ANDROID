@@ -1214,6 +1214,7 @@ class PronosFragment : Fragment() {
 
         val isVipNow = Drabo73Application.instance.preferencesManager.isVip
         val showSplitSections = currentMode != MODE_COMBINES &&
+            selectedCategory != TicketCategory.FUN &&
             lastErrorMessage == null &&
             allTickets.isNotEmpty() &&
             (selectedDateKey == null || selectedDateKey == todayKeyNow)
@@ -1262,9 +1263,8 @@ class PronosFragment : Fragment() {
                 upcomingAdapter.submitList(emptyList(), isVipNow)
             }
 
-            val showCouponsAlongsideMatches = selectedCategory == TicketCategory.FUN && combinedList.isNotEmpty()
-            b.rvPronoTickets.visibility = if (showCouponsAlongsideMatches) View.VISIBLE else View.GONE
-            adapter.submitList(if (showCouponsAlongsideMatches) combinedList else emptyList(), isVipNow)
+            b.rvPronoTickets.visibility = View.GONE
+            adapter.submitList(emptyList(), isVipNow)
         } else {
             b.tvTodaySectionHeader.visibility = View.GONE
             b.tvTodaySectionEmpty.visibility = View.GONE
