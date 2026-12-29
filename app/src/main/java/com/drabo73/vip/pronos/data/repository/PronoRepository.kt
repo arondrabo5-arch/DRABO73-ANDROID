@@ -177,6 +177,10 @@ class PronoRepository {
         val confidenceLabel: String = "Indice qualité données",
         val confidenceBreakdownText: String = "",
         val maxGoalsGrid: Int = 12,
+        val gridDimensions: String = "",
+        val decision: String = "",
+        val forecastConfidencePercent: Int = -1,
+        val forecastConfidenceLabel: String = "",
         val probabilityMassCapturedPct: Double = 100.0,
         val numericalTolerancePct: Double = 0.2
     )
@@ -2075,6 +2079,10 @@ class PronoRepository {
                     "Disponibilité ${bd.get("dataAvailability")?.asInt ?: 0}/30 • Qualité 5M ${bd.get("historyQuality")?.asInt ?: 0}/30 • Cohérence ${bd.get("statisticalConsistency")?.asInt ?: 0}/20 • Fraîcheur ${bd.get("dataFreshness")?.asInt ?: 0}/20"
                 } ?: "",
                 maxGoalsGrid = params?.get("maxGoalsGrid")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asInt ?: 12,
+                gridDimensions = params?.get("gridDimensions")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: a.safeObj("qualityIndicators")?.safeObj("statisticalProbability")?.get("gridDimensions")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: "",
+                decision = a.get("decision")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: a.safeObj("confidence")?.get("decision")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: "",
+                forecastConfidencePercent = a.safeObj("qualityIndicators")?.safeObj("forecastConfidence")?.get("score")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asInt ?: (a.safeObj("confidence")?.get("forecastPercentage")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asInt ?: -1),
+                forecastConfidenceLabel = a.safeObj("qualityIndicators")?.safeObj("forecastConfidence")?.get("label")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: "",
                 probabilityMassCapturedPct = params?.get("probabilityMassCapturedPct")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asDouble ?: 100.0,
                 numericalTolerancePct = params?.get("numericalTolerancePct")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asDouble ?: 0.2
             )

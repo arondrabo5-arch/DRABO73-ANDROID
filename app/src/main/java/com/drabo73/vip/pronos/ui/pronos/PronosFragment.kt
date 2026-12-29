@@ -931,13 +931,21 @@ class PronosFragment : Fragment() {
                 appendLine("  • Corners 1ère MT : Données insuffisantes")
             }
             appendLine()
-            appendLine(when { a.exactScores.size >= 10 -> "━━━ TOP 10 SCORES EXACTS (POISSON / DIXON-COLES) ━━━"; a.exactScores.size >= 5 -> "━━━ TOP 5 SCORES EXACTS (POISSON / DIXON-COLES) ━━━"; else -> "━━━ 3 SCORES EXACTS ESTIMÉS (DÉCROISSANTS) ━━━" })
+            val gridLbl = if (a.gridDimensions.isNotBlank()) " ${a.gridDimensions}" else ""
+            appendLine(when { a.exactScores.size >= 10 -> "━━━ TOP 10 SCORES EXACTS (DIXON-COLES$gridLbl) ━━━"; a.exactScores.size >= 5 -> "━━━ TOP 5 SCORES EXACTS (DIXON-COLES$gridLbl) ━━━"; else -> "━━━ 3 SCORES EXACTS ESTIMÉS (DÉCROISSANTS) ━━━" })
             a.exactScores.forEachIndexed { idx, s ->
                 appendLine("  #${idx + 1}  ${s.score}   (${s.probability})")
             }
             appendLine()
             appendLine("━━━ INDICE QUALITÉ DONNÉES (PAS UNE PROBA) ━━━")
-            appendLine("• Indice : ${a.confidencePercent}/100 (${a.confidenceLabel})")
+            appendLine("• Qualité données : ${a.confidencePercent}/100 (${a.confidenceLabel})")
+            if (a.forecastConfidencePercent >= 0) {
+                val decLbl = if (a.decision.isNotBlank()) " [${a.decision}]" else ""
+                appendLine("• Confiance pronostic : ${a.forecastConfidencePercent}/100$decLbl")
+                if (a.forecastConfidenceLabel.isNotBlank()) appendLine("• Verdict : ${a.forecastConfidenceLabel}")
+            } else if (a.decision.isNotBlank()) {
+                appendLine("• Verdict : ${a.decision}")
+            }
             if (a.confidenceBreakdownText.isNotBlank()) {
                 appendLine("• Détail : ${a.confidenceBreakdownText}")
             }
