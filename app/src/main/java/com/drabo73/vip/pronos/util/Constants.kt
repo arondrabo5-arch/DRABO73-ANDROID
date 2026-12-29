@@ -98,6 +98,7 @@ object Constants {
 
     // Liens communautaires officiels
     const val TELEGRAM_CHANNEL_URL = "https://t.me/drabo73_vip"
+    const val WHATSAPP_GROUP_URL = "https://chat.whatsapp.com/LVFpcjpmY0TFownks6Ycu8?s=cl&p=a&iam=2"
     const val WHATSAPP_CONTACT_URL = "https://wa.me/22667194768?text=Bonjour%20Drabo73,%20je%20souhaite%20activer%20mon%20acc%C3%A8s%20VIP"
 
     // SharedPreferences Keys

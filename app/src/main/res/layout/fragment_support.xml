@@ -229,6 +229,22 @@
 
         <!-- Social Buttons -->
         <androidx.appcompat.widget.AppCompatButton
+            android:id="@+id/btnJoinWhatsAppGroup"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/bg_card_luxury"
+            android:drawableStart="@drawable/ic_whatsapp"
+            android:drawablePadding="10dp"
+            android:gravity="center"
+            android:paddingHorizontal="16dp"
+            android:text="@string/btn_join_whatsapp_group"
+            android:textAllCaps="true"
+            android:textColor="@color/gold_bright"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
+        <androidx.appcompat.widget.AppCompatButton
             android:id="@+id/btnTelegram"
             android:layout_width="match_parent"
             android:layout_height="52dp"

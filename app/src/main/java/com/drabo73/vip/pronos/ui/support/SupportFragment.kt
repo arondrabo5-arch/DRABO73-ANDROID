@@ -98,6 +98,10 @@ class SupportFragment : Fragment() {
             }
         }
 
+        binding.btnJoinWhatsAppGroup.setOnClickListener {
+            openExternalUrl(Constants.WHATSAPP_GROUP_URL, "WhatsApp ou navigateur introuvable sur cet appareil.")
+        }
+
         binding.btnTelegram.setOnClickListener {
             openExternalUrl(Constants.TELEGRAM_CHANNEL_URL, "Telegram ou navigateur introuvable sur cet appareil.")
         }

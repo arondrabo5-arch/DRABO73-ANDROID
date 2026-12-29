@@ -50,6 +50,7 @@
 
     <!-- Support & Réseaux -->
     <string name="btn_telegram_vip">📱 Canal Telegram VIP Officiel</string>
+    <string name="btn_join_whatsapp_group">REJOINDRE NOTRE GROUPE WHATSAPP</string>
     <string name="btn_whatsapp_concierge">💬 Concierge VIP WhatsApp</string>
 
     <!-- Serveur Render -->

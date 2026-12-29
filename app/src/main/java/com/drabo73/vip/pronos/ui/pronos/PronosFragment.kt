@@ -1,6 +1,7 @@
 package com.drabo73.vip.pronos.ui.pronos
 
 import androidx.appcompat.app.AlertDialog
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -13,6 +14,7 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import coil.load
 import coil.request.CachePolicy
 import androidx.fragment.app.Fragment
@@ -26,6 +28,7 @@ import com.drabo73.vip.pronos.data.model.TeamFormSummary
 import com.drabo73.vip.pronos.data.model.SubMatch
 import com.drabo73.vip.pronos.data.model.TicketCategory
 import com.drabo73.vip.pronos.data.repository.PronoRepository
+import com.drabo73.vip.pronos.util.Constants
 import com.drabo73.vip.pronos.databinding.FragmentPronosBinding
 import com.drabo73.vip.pronos.ui.MainActivity
 import kotlinx.coroutines.Job
@@ -136,6 +139,14 @@ class PronosFragment : Fragment() {
 
         updateRefreshButtonState()
         loadData(forceRefresh = false)
+
+        binding.btnHomeJoinWhatsAppGroup.setOnClickListener {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Constants.WHATSAPP_GROUP_URL)))
+            } catch (_: ActivityNotFoundException) {
+                Toast.makeText(requireContext(), "WhatsApp ou navigateur introuvable sur cet appareil.", Toast.LENGTH_SHORT).show()
+            }
+        }
 
         binding.btnRefreshMatches.setOnClickListener {
             if (!isLoadingNow && repository.getRemainingCooldownSeconds() == 0) {
