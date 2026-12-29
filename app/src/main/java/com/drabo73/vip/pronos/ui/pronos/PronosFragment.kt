@@ -931,7 +931,7 @@ class PronosFragment : Fragment() {
                 appendLine("  • Corners 1ère MT : Données insuffisantes")
             }
             appendLine()
-            appendLine("━━━ 3 SCORES EXACTS ESTIMÉS (DÉCROISSANTS) ━━━")
+            appendLine(when { a.exactScores.size >= 10 -> "━━━ TOP 10 SCORES EXACTS (POISSON / DIXON-COLES) ━━━"; a.exactScores.size >= 5 -> "━━━ TOP 5 SCORES EXACTS (POISSON / DIXON-COLES) ━━━"; else -> "━━━ 3 SCORES EXACTS ESTIMÉS (DÉCROISSANTS) ━━━" })
             a.exactScores.forEachIndexed { idx, s ->
                 appendLine("  #${idx + 1}  ${s.score}   (${s.probability})")
             }

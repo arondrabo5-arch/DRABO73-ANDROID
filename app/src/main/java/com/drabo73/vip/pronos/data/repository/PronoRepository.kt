@@ -1827,7 +1827,7 @@ class PronoRepository {
         val aTact = tact?.safeObj("away")
         val ht = a.safeObj("halfTimePrediction")
         val goals = a.safeObj("goalsEstimation")
-        val exactArr = a.safeArr("exactScoresEstimated")
+        val exactArr = a.safeArr("exactScoresTop10")?.takeIf { it.size() > 0 } ?: a.safeArr("exactScoresTop5")?.takeIf { it.size() > 0 } ?: a.safeArr("exactScoresEstimated")
 
         if (probs != null && dc != null && hTact != null && aTact != null && exactArr != null && exactArr.size() >= 1) {
             val exactList = mutableListOf<ExactScoreProb>()
@@ -2170,7 +2170,7 @@ class PronoRepository {
         }
 
         val xgObj = a.safeObj("expectedGoals")
-        val compactScoresArr = a.safeArr("exactScores")
+        val compactScoresArr = a.safeArr("exactScoresTop10")?.takeIf { it.size() > 0 } ?: a.safeArr("exactScoresTop5")?.takeIf { it.size() > 0 } ?: a.safeArr("exactScores")
         if (probs != null && xgObj != null) {
             fun readCompactProb(key: String): Double {
                 val el = probs.get(key) ?: return 0.0
@@ -3883,8 +3883,8 @@ class PronoRepository {
             val goals = an?.safeObj("goalsEstimation")
             val hf = an?.safeObj("homeForm")
             val af = an?.safeObj("awayForm")
-            val scoresArr = an?.safeArr("exactScoresEstimated") ?: JsonArray()
-            val scoresList = scoresArr.take(3).mapNotNull { el ->
+            val scoresArr = an?.safeArr("exactScoresTop10")?.takeIf { it.size() > 0 } ?: an?.safeArr("exactScoresTop5")?.takeIf { it.size() > 0 } ?: an?.safeArr("exactScoresEstimated") ?: JsonArray()
+            val scoresList = scoresArr.take(10).mapNotNull { el ->
                 val o = el.safeAsObj()
                 if (o == null) null else {
                     val sc = o.get("score")?.takeIf { !it.isJsonNull }?.asString ?: ""
