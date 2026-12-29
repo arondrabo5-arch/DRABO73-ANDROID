@@ -958,6 +958,15 @@ class PronosFragment : Fragment() {
             appendLine("• Victoires Dom chez soi : $hDomPct | Ext dehors : $aExtPct")
             auto.scoreBreakdown.forEach { appendLine("  → $it") }
             appendLine()
+            if (a.handicapAvailable && a.handicapSummaryText.isNotBlank()) {
+                appendLine("══════ HANDICAP ASIATIQUE & EUROPÉEN ══════")
+                appendLine(a.handicapSummaryText)
+                if (a.handicapVipText.isNotBlank()) {
+                    appendLine("— Sélections Handicap VIP (équilibrées) —")
+                    appendLine(a.handicapVipText)
+                }
+                appendLine()
+            }
             appendLine("══════ 3. PREMIÈRE MI-TEMPS ══════")
             appendLine("━━━ PRONOSTIC PREMIÈRE MI-TEMPS (1ÈRE MT) ━━━")
             if (a.halfTimeAvailable && a.halfTimeSummaryText.isNotBlank()) {

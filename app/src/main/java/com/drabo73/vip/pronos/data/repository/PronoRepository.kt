@@ -182,7 +182,10 @@ class PronoRepository {
         val forecastConfidencePercent: Int = -1,
         val forecastConfidenceLabel: String = "",
         val probabilityMassCapturedPct: Double = 100.0,
-        val numericalTolerancePct: Double = 0.2
+        val numericalTolerancePct: Double = 0.2,
+        val handicapAvailable: Boolean = false,
+        val handicapSummaryText: String = "",
+        val handicapVipText: String = ""
     )
 
     private data class CachedAnalysisEntry(
@@ -2084,7 +2087,65 @@ class PronoRepository {
                 forecastConfidencePercent = a.safeObj("qualityIndicators")?.safeObj("forecastConfidence")?.get("score")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asInt ?: (a.safeObj("confidence")?.get("forecastPercentage")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asInt ?: -1),
                 forecastConfidenceLabel = a.safeObj("qualityIndicators")?.safeObj("forecastConfidence")?.get("label")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: "",
                 probabilityMassCapturedPct = params?.get("probabilityMassCapturedPct")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asDouble ?: 100.0,
-                numericalTolerancePct = params?.get("numericalTolerancePct")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asDouble ?: 0.2
+                numericalTolerancePct = params?.get("numericalTolerancePct")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asDouble ?: 0.2,
+                handicapAvailable = a.safeObj("handicapAnalysis")?.get("available")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asBoolean ?: false,
+                handicapSummaryText = a.safeObj("handicapAnalysis")?.let { hc ->
+                    val avail = hc.get("available")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asBoolean ?: false
+                    if (!avail) return@let ""
+                    val sb = StringBuilder()
+                    val hName = hc.get("homeTeamName")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: "Domicile"
+                    val aName = hc.get("awayTeamName")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: "Extérieur"
+                    val gridD = hc.get("gridDimensions")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: ""
+                    if (gridD.isNotBlank()) sb.appendLine("• Grille exacte : $gridD (somme 100,0%)")
+                    val ahObj = hc.safeObj("asian")
+                    ahObj?.safeArr("home")?.let { arr ->
+                        if (arr.size() > 0) {
+                            sb.appendLine("— Handicap Asiatique $hName (Gain/½G/Remb/½P/Perte) —")
+                            for (el in arr) {
+                                val o = el.safeAsObj() ?: continue
+                                val lbl = o.get("label")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: continue
+                                val sumTxt = o.get("summary")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: ""
+                                sb.appendLine("  AH $lbl : $sumTxt")
+                            }
+                        }
+                    }
+                    ahObj?.safeArr("away")?.let { arr ->
+                        if (arr.size() > 0) {
+                            sb.appendLine("— Handicap Asiatique $aName (Gain/½G/Remb/½P/Perte) —")
+                            for (el in arr) {
+                                val o = el.safeAsObj() ?: continue
+                                val lbl = o.get("label")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: continue
+                                val sumTxt = o.get("summary")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: ""
+                                sb.appendLine("  AH $lbl : $sumTxt")
+                            }
+                        }
+                    }
+                    hc.safeArr("european")?.let { arr ->
+                        if (arr.size() > 0) {
+                            sb.appendLine("— Handicap Européen (-1, -2, +1, +2 • 1/N/2) —")
+                            for (el in arr) {
+                                val o = el.safeAsObj() ?: continue
+                                val lbl = o.get("label")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: continue
+                                val p1 = o.get("homePct")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asDouble ?: 0.0
+                                val pN = o.get("drawPct")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asDouble ?: 0.0
+                                val p2 = o.get("awayPct")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asDouble ?: 0.0
+                                sb.appendLine("  EH $lbl : 1=${p1}% | N=${pN}% | 2=${p2}%")
+                            }
+                        }
+                    }
+                    sb.toString().trim()
+                } ?: "",
+                handicapVipText = a.safeObj("handicapAnalysis")?.safeArr("recommendedPicks")?.let { arr ->
+                    val sb = StringBuilder()
+                    for (el in arr) {
+                        val o = el.safeAsObj() ?: continue
+                        val ml = o.get("marketLabel")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: continue
+                        val pp = o.get("primaryProbabilityPct")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asDouble ?: 0.0
+                        val jst = o.get("justification")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: ""
+                        sb.appendLine("• $ml (${pp}%) — $jst")
+                    }
+                    sb.toString().trim()
+                } ?: ""
             )
         }
 
