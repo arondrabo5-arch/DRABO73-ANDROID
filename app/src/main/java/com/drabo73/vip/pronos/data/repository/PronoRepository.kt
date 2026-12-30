@@ -2115,7 +2115,7 @@ class PronoRepository {
                             sb.appendLine("— Handicap Asiatique $hName (Gain/½G/Remb/½P/Perte) —")
                             for (el in arr) {
                                 val o = el.safeAsObj() ?: continue
-                                val lbl = o.get("label")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: return@forEach
+                                val lbl = o.get("label")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: continue
                                 val sumTxt = o.get("summary")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: ""
                                 sb.appendLine("  AH $lbl : $sumTxt")
                             }
