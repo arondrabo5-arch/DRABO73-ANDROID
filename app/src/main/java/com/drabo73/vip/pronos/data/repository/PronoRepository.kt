@@ -7,6 +7,7 @@ import com.drabo73.vip.pronos.data.model.MatchAnalysis
 import com.drabo73.vip.pronos.data.model.MatchAnalysisCalculator
 import com.drabo73.vip.pronos.data.model.TeamFormSummary
 import com.drabo73.vip.pronos.data.model.TicketCategory
+import com.drabo73.vip.pronos.data.local.LocalArchiveStore
 import com.drabo73.vip.pronos.Drabo73Application
 import com.drabo73.vip.pronos.util.Constants
 import com.drabo73.vip.pronos.util.SafeJson
@@ -52,6 +53,8 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 
 class PronoRepository {
+
+    private val archiveStore: LocalArchiveStore by lazy { LocalArchiveStore() }
 
     data class RepositoryLoadResult(
         val tickets: List<PronoTicket>,
@@ -242,6 +245,8 @@ class PronoRepository {
 
         @Volatile
         private var cachedTeamIdsByMatch: Map<String, Pair<Long, Long>> = emptyMap()
+
+        private val rawAnalysisJsonCache = ConcurrentHashMap<String, JsonObject>()
     }
 
     private data class DiskUpcomingSnapshot(
@@ -302,6 +307,56 @@ class PronoRepository {
                 try { getDiskCacheFile()?.delete() } catch (_: Exception) {}
                 null
             }
+        }
+    }
+
+    suspend fun loadOfflineRoomMatches(): RepositoryLoadResult? = withContext(Dispatchers.IO) {
+        archiveStore.loadTickets(isHistory = false)
+    }
+
+    suspend fun getLocalArchiveSummary(): LocalArchiveStore.ArchiveSummary = withContext(Dispatchers.IO) {
+        archiveStore.getSummary()
+    }
+
+    suspend fun syncAllMatchesToRoom(forceRefresh: Boolean = false): LocalArchiveStore.ArchiveSummary = withContext(Dispatchers.IO) {
+        val prev = archiveStore.getSummary()
+        val elapsedMs = System.currentTimeMillis() - prev.lastSyncMs
+        if (!forceRefresh && prev.upcomingCount > 0 && elapsedMs in 0L..600_000L) {
+            return@withContext prev
+        }
+        try {
+            warmUpRenderConnection()
+            val up = loadUpcomingAndAnalyses(forceRefresh = forceRefresh)
+            val hist = loadRealHistory(forceRefresh = false)
+            if (getRemainingCooldownSeconds() == 0) {
+                val coreLeagues = listOf("PL", "FL1", "PD", "SA", "BL1", "PPL", "DED", "ELC", "CL")
+                for (code in coreLeagues) {
+                    if (getRemainingCooldownSeconds() > 0) break
+                    try {
+                        fetchCompetitionStandingsDetailed(code)
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+            if (getRemainingCooldownSeconds() == 0 && up.tickets.isNotEmpty()) {
+                for (t in up.tickets.take(6)) {
+                    if (getRemainingCooldownSeconds() > 0) break
+                    try {
+                        fetchMatchAnalysisWithMeta(t, forceRefresh = false)
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+            archiveStore.refreshSyncMetadata(
+                lastSyncedGmt = up.lastSyncedGmt.ifBlank { formatCurrentTimeGmtOuaga() },
+                serverTodayOuagaKey = up.serverTodayOuagaKey,
+                source = "Render Auto-Sync",
+                lastError = up.errorMessage ?: hist.errorMessage
+            )
+            archiveStore.getSummary()
+        } catch (e: Exception) {
+            archiveStore.refreshSyncMetadata("", "", "Render", e.message)
+            archiveStore.getSummary()
         }
     }
 
@@ -1510,9 +1565,25 @@ class PronoRepository {
         }
 
         val result = try {
-            executeFetchMatchAnalysis(ticket, sub, forceRefresh)
+            val fetched = executeFetchMatchAnalysis(ticket, sub, forceRefresh)
+            if (fetched.detail != null) {
+                archiveStore.saveAnalysisDetail(sub.id, fetched.detail, rawAnalysisJsonCache[sub.id])
+                fetched
+            } else {
+                val offline = archiveStore.loadAnalysisDetail(sub.id)
+                if (offline != null) {
+                    AnalysisFetchResult(offline, null, 0, fromCache = true)
+                } else {
+                    fetched
+                }
+            }
         } catch (e: Exception) {
-            AnalysisFetchResult(null, "Impossible de charger l'analyse Poisson : ${e.message ?: "Erreur réseau"}")
+            val offline = archiveStore.loadAnalysisDetail(sub.id)
+            if (offline != null) {
+                AnalysisFetchResult(offline, null, 0, fromCache = true)
+            } else {
+                AnalysisFetchResult(null, "Impossible de charger l'analyse Poisson : ${e.message ?: "Erreur réseau"}")
+            }
         } finally {
             inFlightAnalysisRequests.remove(sub.id, deferred)
         }
@@ -1708,6 +1779,7 @@ class PronoRepository {
                     fallbackConf = ticket.confidencePercent
                 ) ?: return AnalysisFetchResult(null, "Données d'analyse Poisson incomplètes reçues du serveur (aucun calcul inventé).")
 
+                rawAnalysisJsonCache[sub.id] = a
                 if (!parsed.insufficientData) {
                     analysisCache[sub.id] = CachedAnalysisEntry(parsed, System.currentTimeMillis())
                 }
@@ -2435,9 +2507,23 @@ class PronoRepository {
         val deferred = createdDeferred!!
 
         val result = try {
-            executeLoadUpcomingAndAnalyses(forceRefresh)
+            val fetched = executeLoadUpcomingAndAnalyses(forceRefresh)
+            if (fetched.errorMessage == null && fetched.tickets.isNotEmpty() && !fetched.fromCache) {
+                archiveStore.saveTickets(
+                    tickets = fetched.tickets,
+                    isHistory = false,
+                    lastSyncedGmt = fetched.lastSyncedGmt,
+                    serverTodayOuagaKey = fetched.serverTodayOuagaKey,
+                    source = fetched.sourceInfo
+                )
+                fetched
+            } else if (fetched.tickets.isEmpty() && fetched.errorMessage != null) {
+                archiveStore.loadTickets(isHistory = false) ?: fetched
+            } else {
+                fetched
+            }
         } catch (e: java.io.IOException) {
-            val cachedFallback = loadDiskCachedMatches()
+            val cachedFallback = loadDiskCachedMatches() ?: archiveStore.loadTickets(isHistory = false)
             val netErr = describeNetworkException(e, "/api/matches/upcoming")
             if (cachedFallback != null) {
                 cachedFallback.copy(
@@ -3066,15 +3152,26 @@ class PronoRepository {
                         )
                     )
                 )
-                if (list.size >= 150) break
+                if (list.size >= 500) break
             }
 
+            val dedupedHist = list.distinctBy { it.id }
+            if (dedupedHist.isNotEmpty()) {
+                archiveStore.saveTickets(
+                    tickets = dedupedHist,
+                    isHistory = true,
+                    lastSyncedGmt = formatCurrentTimeGmtOuaga(),
+                    serverTodayOuagaKey = "",
+                    source = "Render /api/matches/history"
+                )
+            }
             RepositoryLoadResult(
-                tickets = list,
-                errorMessage = null
+                tickets = dedupedHist,
+                errorMessage = null,
+                lastSyncedGmt = formatCurrentTimeGmtOuaga()
             )
         } catch (e: Exception) {
-            RepositoryLoadResult(
+            archiveStore.loadTickets(isHistory = true) ?: RepositoryLoadResult(
                 tickets = emptyList(),
                 errorMessage = "Erreur connexion /api/matches/history : ${e.message}"
             )
@@ -3834,7 +3931,11 @@ class PronoRepository {
                 val seasonRange = if (startD.isNotBlank() && endD.isNotBlank()) "$startD → $endD" else "Saison en cours"
                 val md = seasonObj?.get("currentMatchday")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asInt
                 val notice = if (rows.isEmpty()) "Aucune donnée de classement officielle retournée pour $compName." else null
-                StandingsResponse(compCodeOut, compName, seasonRange, md, rows, notice)
+                val out = StandingsResponse(compCodeOut, compName, seasonRange, md, rows, notice)
+                if (rows.isNotEmpty()) {
+                    archiveStore.saveStandings(out)
+                }
+                out
             } else if (code == 404) {
                 StandingsResponse(cleanCode, cleanCode, "N/D", null, emptyList(), "Route /api/standings non encore déployée sur Render (HTTP 404).")
             } else {
@@ -3843,7 +3944,8 @@ class PronoRepository {
                 StandingsResponse(cleanCode, cleanCode, "N/D", null, emptyList(), msg)
             }
         } catch (e: Exception) {
-            StandingsResponse(cleanCode, cleanCode, "N/D", null, emptyList(), "Erreur réseau classement : ${e.message}")
+            archiveStore.loadStandings(cleanCode)
+                ?: StandingsResponse(cleanCode, cleanCode, "N/D", null, emptyList(), "Erreur réseau classement : ${e.message}")
         }
     }
 

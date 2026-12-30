@@ -1,7 +1,13 @@
 package com.drabo73.vip.pronos.ui
 
 import androidx.appcompat.app.AlertDialog
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.os.Bundle
+import kotlinx.coroutines.Dispatchers
 import androidx.appcompat.app.AppCompatActivity
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.lifecycleScope
@@ -23,6 +29,8 @@ import java.util.Locale
 class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
+    private var lastAutoSyncTriggerMs: Long = 0L
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -77,6 +85,8 @@ class MainActivity : AppCompatActivity() {
         if (savedInstanceState == null) {
             loadFragment(PronosFragment.newInstance(PronosFragment.MODE_HOME))
         }
+
+        triggerBackgroundArchiveSync(force = false)
 
         binding.bottomNavigation.setOnItemSelectedListener { item ->
             when (item.itemId) {
@@ -135,7 +145,8 @@ class MainActivity : AppCompatActivity() {
             "7. Bankroll Tracker (Solde & ROI)",
             "8. Paramètres & Diagnostic Render",
             "9. Support WhatsApp & Telegram",
-            "10. Classements officiels (football-data.org V4)"
+            "10. Classements officiels (football-data.org V4)",
+            "11. Base hors ligne Room/SQLite (Sync Render)"
         )
         AlertDialog.Builder(this, R.style.Theme_Drabo73VipPronos_Dialog)
             .setTitle("DRABO73 VIP — Menu (9 Écrans)")
@@ -151,6 +162,7 @@ class MainActivity : AppCompatActivity() {
                     7 -> loadFragment(SupportFragment())
                     8 -> loadFragment(SupportFragment())
                     9 -> showStandingsLeaguePicker()
+                    10 -> showRoomArchiveStatusDialog()
                 }
             }
             .setNegativeButton("Fermer", null)
@@ -243,6 +255,92 @@ class MainActivity : AppCompatActivity() {
             }
             .setNegativeButton("Fermer", null)
             .show()
+    }
+
+    override fun onStart() {
+        super.onStart()
+        registerAutoSyncNetworkCallback()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        triggerBackgroundArchiveSync(force = false)
+    }
+
+    override fun onStop() {
+        unregisterAutoSyncNetworkCallback()
+        super.onStop()
+    }
+
+    private fun triggerBackgroundArchiveSync(force: Boolean) {
+        val now = System.currentTimeMillis()
+        if (!force && (now - lastAutoSyncTriggerMs) < 120_000L) return
+        lastAutoSyncTriggerMs = now
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                PronoRepository().syncAllMatchesToRoom(forceRefresh = force)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun registerAutoSyncNetworkCallback() {
+        if (networkCallback != null) return
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+            val cb = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    triggerBackgroundArchiveSync(force = false)
+                }
+            }
+            val req = NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .build()
+            cm.registerNetworkCallback(req, cb)
+            networkCallback = cb
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun unregisterAutoSyncNetworkCallback() {
+        val cb = networkCallback ?: return
+        networkCallback = null
+        try {
+            val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
+            cm.unregisterNetworkCallback(cb)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun showRoomArchiveStatusDialog() {
+        lifecycleScope.launch {
+            val repo = PronoRepository()
+            val s = repo.getLocalArchiveSummary()
+            val lastSyncText = if (s.lastSyncGmt.isNotBlank()) s.lastSyncGmt else "Jamais synchronisé"
+            val errLine = if (!s.lastError.isNullOrBlank()) "\nDernière alerte : ${s.lastError}" else ""
+            val msg = buildString {
+                appendLine("Base locale : Room / SQLite (drabo73_database v2)")
+                appendLine("• Matchs à venir/en cours : ${s.upcomingCount}")
+                appendLine("• Historique terminé : ${s.historyCount}")
+                appendLine("• Équipes & logos : ${s.teamsCount}")
+                appendLine("• Lignes de classement : ${s.standingsCount}")
+                appendLine("• Analyses / Handicaps / Scores : ${s.analysesCount}")
+                appendLine("• Dernière sync : $lastSyncText")
+                appendLine("• Mode hors ligne : ACTIF (conservation après fermeture)")
+                if (errLine.isNotBlank()) append(errLine)
+            }.trim()
+            AlertDialog.Builder(this@MainActivity, R.style.Theme_Drabo73VipPronos_Dialog)
+                .setTitle("💾 Base hors ligne DRABO73 (Room)")
+                .setMessage(msg)
+                .setPositiveButton("Synchroniser Render") { _, _ ->
+                    lifecycleScope.launch {
+                        repo.syncAllMatchesToRoom(forceRefresh = true)
+                        showRoomArchiveStatusDialog()
+                    }
+                }
+                .setNegativeButton("Fermer", null)
+                .show()
+        }
     }
 
     fun navigateToVip() {
