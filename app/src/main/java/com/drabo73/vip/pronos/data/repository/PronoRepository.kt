@@ -185,7 +185,12 @@ class PronoRepository {
         val numericalTolerancePct: Double = 0.2,
         val handicapAvailable: Boolean = false,
         val handicapSummaryText: String = "",
-        val handicapVipText: String = ""
+        val handicapVipText: String = "",
+        val teamTotalsSummaryText: String = "",
+        val halfTimeHandicapText: String = "",
+        val indicatorsSummaryText: String = "",
+        val isBlockedInconsistent: Boolean = false,
+        val blockedReasonText: String = ""
     )
 
     private data class CachedAnalysisEntry(
@@ -206,9 +211,9 @@ class PronoRepository {
     )
 
     companion object {
-        private const val HTTP_CONNECT_TIMEOUT_MS = 10_000
-        private const val HTTP_READ_TIMEOUT_MS = 18_000
-        private const val HTTP_RETRY_DELAY_MS = 450L
+        private const val HTTP_CONNECT_TIMEOUT_MS = 20_000
+        private const val HTTP_READ_TIMEOUT_MS = 45_000
+        private const val HTTP_RETRY_DELAY_MS = 1_200L
         private const val ANALYSIS_CACHE_TTL_MS = 15L * 60L * 1000L
         private const val UPCOMING_CACHE_TTL_MS = 5L * 60L * 1000L
         private const val DISK_CACHE_STALE_MAX_MS = 6L * 60L * 60L * 1000L
@@ -300,27 +305,34 @@ class PronoRepository {
         }
     }
 
-    fun warmUpRenderConnection() {
-        try {
-            val url = URL("${getBaseUrl()}/api/health")
-            val conn = (url.openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                connectTimeout = 6_000
-                readTimeout = 6_000
-                useCaches = false
-                setRequestProperty("Accept", "application/json")
-                setRequestProperty("Accept-Encoding", "gzip")
-                setRequestProperty("Connection", "keep-alive")
-                setRequestProperty("User-Agent", "DRABO73-Android/${Constants.APP_VERSION_NAME}")
-            }
+    fun warmUpRenderConnection(): Boolean {
+        for (attempt in 1..2) {
             try {
-                conn.responseCode
-                conn.inputStream?.close()
-            } finally {
-                conn.disconnect()
+                val url = URL("${getBaseUrl()}/api/health")
+                val conn = (url.openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 20_000
+                    readTimeout = 25_000
+                    useCaches = false
+                    setRequestProperty("Accept", "application/json")
+                    setRequestProperty("Accept-Encoding", "gzip")
+                    setRequestProperty("Connection", "keep-alive")
+                    setRequestProperty("User-Agent", "DRABO73-Android/${Constants.APP_VERSION_NAME}")
+                }
+                try {
+                    val code = conn.responseCode
+                    conn.inputStream?.close()
+                    if (code in 200..299) return true
+                } finally {
+                    conn.disconnect()
+                }
+            } catch (_: Exception) {
+                if (attempt == 1) {
+                    try { Thread.sleep(1_200L) } catch (_: InterruptedException) { return false }
+                }
             }
-        } catch (_: Exception) {
         }
+        return false
     }
 
     private fun readHttpBody(conn: HttpURLConnection, code: Int): String {
@@ -341,7 +353,7 @@ class PronoRepository {
             is SSLException ->
                 "Erreur SSL/TLS sécurisée vers Render ($endpoint). Vérifiez la date et l'heure du téléphone."
             is SocketTimeoutException ->
-                "Délai dépassé sur Render ($endpoint) : réseau mobile lent ou serveur en réveil. Réessayez."
+                "Vérification des données en cours — réveil du serveur Render ($endpoint) en cours. Patientez puis réessayez."
             is ConnectException ->
                 "Connexion refusée vers Render ($endpoint). Vérifiez votre réseau mobile / Wi-Fi."
             else ->
@@ -2133,6 +2145,7 @@ class PronoRepository {
                             }
                         }
                     }
+                    sb.appendLine("  (Explication : ligne entière = remboursée si écart exact ; ±0.5 = gain/perte sec ; quart = split 50/50)")
                     sb.toString().trim()
                 } ?: "",
                 handicapVipText = a.safeObj("handicapAnalysis")?.safeArr("recommendedPicks")?.let { arr ->
@@ -2145,7 +2158,59 @@ class PronoRepository {
                         sb.appendLine("• $ml (${pp}%) — $jst")
                     }
                     sb.toString().trim()
-                } ?: ""
+                } ?: "",
+                teamTotalsSummaryText = run {
+                    val sb = StringBuilder()
+                    fun appendSide(title: String, node: JsonObject?) {
+                        if (node == null) return
+                        val exp = node.get("expectedGoals")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asDouble ?: 0.0
+                        sb.append("$title (λ=${"%.2f".format(exp)}) : ")
+                        val parts = mutableListOf<String>()
+                        node.safeArr("overUnderLines")?.forEach { el ->
+                            val o = el.safeAsObj() ?: return@forEach
+                            val ln = o.get("line")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asDouble ?: return@forEach
+                            val ov = o.get("overPct")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asDouble ?: 0.0
+                            val un = o.get("underPct")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asDouble ?: 0.0
+                            parts.add("+$ln=${ov.toInt()}%/-=${un.toInt()}%")
+                        }
+                        sb.appendLine(parts.joinToString(" | "))
+                    }
+                    appendSide("Total Domicile", goals?.safeObj("homeTeamTotal"))
+                    appendSide("Total Extérieur", goals?.safeObj("awayTeamTotal"))
+                    sb.toString().trim()
+                },
+                halfTimeHandicapText = ht?.safeObj("handicapAnalysis")?.let { hthc ->
+                    if (hthc.get("available")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asBoolean != true) return@let ""
+                    val sb = StringBuilder()
+                    val core = setOf(-1.5, -1.0, -0.5, 0.5, 1.0, 1.5)
+                    hthc.safeObj("asian")?.safeArr("home")?.forEach { el ->
+                        val o = el.safeAsObj() ?: return@forEach
+                        val ln = o.get("line")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asDouble ?: return@forEach
+                        if (ln !in core) return@forEach
+                        val lbl = o.get("label")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: continue
+                        val w = o.get("winPct")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asDouble ?: 0.0
+                        val r = o.get("pushPct")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asDouble ?: 0.0
+                        val p = o.get("lossPct")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asDouble ?: 0.0
+                        sb.appendLine("  HT AH $lbl : Gain ${w}% | Remb ${r}% | Perte ${p}%")
+                    }
+                    sb.toString().trim()
+                } ?: "",
+                indicatorsSummaryText = a.safeObj("statisticalIndicators")?.let { indObj ->
+                    val sb = StringBuilder()
+                    val keys = listOf("attack", "defense", "recentForm", "opponentStrength", "shots", "shotsOnTarget", "yellowCards", "possession", "historyQuality")
+                    for (k in keys) {
+                        val row = indObj.safeObj(k) ?: continue
+                        val lbl = row.get("label")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: k
+                        val st = row.get("statusLabel")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: "DONNÉES INDISPONIBLES"
+                        val hv = row.get("homeValue")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: "DONNÉES INDISPONIBLES"
+                        val av = row.get("awayValue")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: "DONNÉES INDISPONIBLES"
+                        val src = row.get("source")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: ""
+                        sb.appendLine("• $lbl [$st] : Dom $hv | Ext $av (${src})")
+                    }
+                    sb.toString().trim()
+                } ?: "",
+                isBlockedInconsistent = a.safeObj("consistencyCheck")?.get("isBlocked")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asBoolean == true,
+                blockedReasonText = a.safeObj("consistencyCheck")?.get("blockedReason")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: ""
             )
         }
 

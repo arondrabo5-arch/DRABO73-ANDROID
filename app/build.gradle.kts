@@ -13,8 +13,8 @@ android {
         // Compatible Android 7 à Android 14/15 (dont Android 12 API 31 et supérieur)
         minSdk = 24
         targetSdk = 34
-        versionCode = 16
-        versionName = "4.0.6"
+        versionCode = 17
+        versionName = "4.0.7"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

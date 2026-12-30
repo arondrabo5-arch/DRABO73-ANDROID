@@ -958,6 +958,16 @@ class PronosFragment : Fragment() {
             appendLine("• Victoires Dom chez soi : $hDomPct | Ext dehors : $aExtPct")
             auto.scoreBreakdown.forEach { appendLine("  → $it") }
             appendLine()
+            if (a.isBlockedInconsistent) {
+                appendLine("⛔ PRONOSTIC BLOQUÉ — DONNÉES INCOHÉRENTES")
+                if (a.blockedReasonText.isNotBlank()) appendLine("  ${a.blockedReasonText}")
+                appendLine()
+            }
+            if (a.teamTotalsSummaryText.isNotBlank()) {
+                appendLine("━━━ TOTAUX DE BUTS PAR ÉQUIPE ━━━")
+                appendLine(a.teamTotalsSummaryText)
+                appendLine()
+            }
             if (a.handicapAvailable && a.handicapSummaryText.isNotBlank()) {
                 appendLine("══════ HANDICAP ASIATIQUE & EUROPÉEN ══════")
                 appendLine(a.handicapSummaryText)
@@ -972,12 +982,21 @@ class PronosFragment : Fragment() {
             if (a.halfTimeAvailable && a.halfTimeSummaryText.isNotBlank()) {
                 appendLine("• Sélection : ${a.halfTimePrediction}")
                 appendLine(a.halfTimeSummaryText)
+                if (a.halfTimeHandicapText.isNotBlank()) {
+                    appendLine("— Handicap 1ère MT (score.halfTime officiel) —")
+                    appendLine(a.halfTimeHandicapText)
+                }
                 appendLine("  (${a.halfTimeSourceNote})")
             } else {
                 appendLine("• Données insuffisantes")
                 appendLine("  (${a.halfTimeSourceNote.ifBlank { "Scores officiels score.halfTime indisponibles — aucun score final utilisé." }})")
             }
             appendLine()
+            if (a.indicatorsSummaryText.isNotBlank()) {
+                appendLine("━━━ INDICATEURS STATISTIQUES & SOURCES ━━━")
+                appendLine(a.indicatorsSummaryText)
+                appendLine()
+            }
             appendLine("━━━ ATTAQUE, MILIEU & DÉFENSE (/100) ━━━")
             val hMidStr = a.homeTactical.midfield?.let { "$it/100" } ?: "Données indisponibles"
             val aMidStr = a.awayTactical.midfield?.let { "$it/100" } ?: "Données indisponibles"
