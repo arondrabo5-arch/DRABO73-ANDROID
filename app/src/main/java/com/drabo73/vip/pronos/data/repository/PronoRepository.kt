@@ -2164,7 +2164,7 @@ class PronoRepository {
                     fun appendSide(title: String, node: JsonObject?) {
                         if (node == null) return
                         val exp = node.get("expectedGoals")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asDouble ?: 0.0
-                        sb.append("$title (λ=${"%.2f".format(exp)}) : ")
+                        sb.append("$title (λ=${String.format(Locale.US, "%.2f", exp)}) : ")
                         val parts = mutableListOf<String>()
                         node.safeArr("overUnderLines")?.forEach { el ->
                             val o = el.safeAsObj() ?: return@forEach
@@ -2187,7 +2187,7 @@ class PronoRepository {
                         val o = el.safeAsObj() ?: return@forEach
                         val ln = o.get("line")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asDouble ?: return@forEach
                         if (ln !in core) return@forEach
-                        val lbl = o.get("label")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: continue
+                        val lbl = o.get("label")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asString ?: return@forEach
                         val w = o.get("winPct")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asDouble ?: 0.0
                         val r = o.get("pushPct")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asDouble ?: 0.0
                         val p = o.get("lossPct")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asDouble ?: 0.0
