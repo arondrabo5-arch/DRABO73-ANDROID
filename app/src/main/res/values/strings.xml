@@ -22,6 +22,8 @@
     <string name="nav_team_intel">Renseignements Équipes</string>
     <string name="team_intel_title">RENSEIGNEMENTS ÉQUIPES</string>
     <string name="team_intel_subtitle">5–10M, Dom/Ext, classement &amp; H2H réels (Render V4)</string>
+    <string name="exact_scores_title">SCORES EXACTS RÉELS</string>
+    <string name="exact_scores_subtitle">Direct, Mi-temps, Finaux &amp; Comparaison auto (Render V4)</string>
 
     <!-- Filtres -->
     <string name="tab_all">Tous</string>

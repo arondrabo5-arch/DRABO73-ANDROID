@@ -21,6 +21,7 @@ import com.drabo73.vip.pronos.ui.history.HistoryFragment
 import com.drabo73.vip.pronos.ui.pronos.PronosFragment
 import com.drabo73.vip.pronos.ui.support.SupportFragment
 import androidx.fragment.app.FragmentManager
+import com.drabo73.vip.pronos.ui.exactscores.ExactScoresFragment
 import com.drabo73.vip.pronos.ui.teamintel.TeamIntelligenceFragment
 import com.drabo73.vip.pronos.ui.vip.VipFragment
 import kotlinx.coroutines.flow.collectLatest
@@ -149,10 +150,11 @@ class MainActivity : AppCompatActivity() {
             "9. Support WhatsApp & Telegram",
             "10. Classements officiels (football-data.org V4)",
             "11. Base hors ligne Room/SQLite (Sync Render)",
-            "12. Renseignements Équipes (5M, Splits & H2H)"
+            "12. Renseignements Équipes (5M, Splits & H2H)",
+            "13. Scores Exacts Réels (Direct, MT & Comparaison)"
         )
         AlertDialog.Builder(this, R.style.Theme_Drabo73VipPronos_Dialog)
-            .setTitle("DRABO73 VIP — Menu (10 Écrans)")
+            .setTitle("DRABO73 VIP — Menu (11 Écrans)")
             .setItems(items) { _, which ->
                 when (which) {
                     0 -> binding.bottomNavigation.selectedItemId = R.id.navigation_home
@@ -167,6 +169,7 @@ class MainActivity : AppCompatActivity() {
                     9 -> showStandingsLeaguePicker()
                     10 -> showRoomArchiveStatusDialog()
                     11 -> openTeamIntelligence()
+                    12 -> openExactScores()
                 }
             }
             .setNegativeButton("Fermer", null)
@@ -203,6 +206,13 @@ class MainActivity : AppCompatActivity() {
         }
         supportFragmentManager.beginTransaction()
             .replace(R.id.nav_host_fragment, fragment)
+            .commit()
+    }
+
+    fun openExactScores(matchId: String? = null) {
+        supportFragmentManager.beginTransaction()
+            .replace(R.id.nav_host_fragment, ExactScoresFragment.newInstance(matchId))
+            .addToBackStack("exact_scores")
             .commit()
     }
 

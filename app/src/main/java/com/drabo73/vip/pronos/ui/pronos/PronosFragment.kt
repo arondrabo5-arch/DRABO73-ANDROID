@@ -152,6 +152,12 @@ class PronosFragment : Fragment() {
             )
         }
 
+        binding.btnOpenExactScores.visibility =
+            if (currentMode == MODE_HOME || currentMode == MODE_ANALYSES) View.VISIBLE else View.GONE
+        binding.btnOpenExactScores.setOnClickListener {
+            (activity as? MainActivity)?.openExactScores()
+        }
+
         binding.btnHomeJoinWhatsAppGroup.setOnClickListener {
             try {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(Constants.WHATSAPP_GROUP_URL)))
