@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <data-extraction-rules>
     <cloud-backup>
-        <include domain="sharedpref" path="."/>
+        <!-- Empêche la copie du jeton de session ADMIN vers le cloud. -->
+        <exclude domain="sharedpref" path="."/>
     </cloud-backup>
     <device-transfer>
-        <include domain="sharedpref" path="."/>
+        <!-- Empêche le transfert du jeton ADMIN vers un autre appareil. -->
+        <exclude domain="sharedpref" path="."/>
     </device-transfer>
 </data-extraction-rules>
