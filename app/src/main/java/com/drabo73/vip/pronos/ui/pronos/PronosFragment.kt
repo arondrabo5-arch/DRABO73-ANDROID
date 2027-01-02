@@ -26,6 +26,7 @@ import com.drabo73.vip.pronos.data.model.MatchAnalysisCalculator
 import com.drabo73.vip.pronos.data.model.PronoTicket
 import com.drabo73.vip.pronos.data.model.TeamFormSummary
 import com.drabo73.vip.pronos.data.model.SubMatch
+import com.drabo73.vip.pronos.data.model.TeamIntelCompetitionHelper
 import com.drabo73.vip.pronos.data.model.TicketCategory
 import com.drabo73.vip.pronos.data.repository.PronoRepository
 import com.drabo73.vip.pronos.util.Constants
@@ -139,6 +140,17 @@ class PronosFragment : Fragment() {
 
         updateRefreshButtonState()
         loadData(forceRefresh = false)
+
+        binding.btnOpenTeamIntel.visibility =
+            if (currentMode == MODE_HOME || currentMode == MODE_ANALYSES) View.VISIBLE else View.GONE
+        binding.btnOpenTeamIntel.setOnClickListener {
+            val h = binding.etCustomHomeTeam.text?.toString()?.trim().orEmpty().takeIf { it.isNotBlank() }
+            val a = binding.etCustomAwayTeam.text?.toString()?.trim().orEmpty().takeIf { it.isNotBlank() }
+            (activity as? MainActivity)?.openTeamIntelligence(
+                homeName = h,
+                awayName = a
+            )
+        }
 
         binding.btnHomeJoinWhatsAppGroup.setOnClickListener {
             try {
@@ -1016,7 +1028,7 @@ class PronosFragment : Fragment() {
             a.awayForm.recentResults.forEach { appendLine("   - $it") }
             appendLine()
             appendLine("ℹ️ ${a.cornersNote}")
-            appendLine("⚖️ DRABO73 VIP PRONOS V4.0.1 — LA CONFIANCE RESTE.")
+            appendLine("⚖️ DRABO73 VIP PRONOS V4.0.7 — LA CONFIANCE RESTE.")
         }
     }
 
@@ -1049,8 +1061,31 @@ class PronosFragment : Fragment() {
             setTextColor(android.graphics.Color.parseColor("#D4AF37"))
             setPadding(0, (4 * density).toInt(), 0, 0)
         }
+        val firstLeg = ticket.matches.firstOrNull()
+        val intelHomeName = ticket.homeTeamName.ifBlank { firstLeg?.homeTeam.orEmpty() }
+        val intelAwayName = ticket.awayTeamName.ifBlank { firstLeg?.awayTeam.orEmpty() }
+        val intelMatchId = (firstLeg?.id ?: ticket.id).replace("real_", "").takeIf { it.isNotBlank() && it.all { ch -> ch.isDigit() } }
+        val intelCompCode = TeamIntelCompetitionHelper.fromName(ticket.competitionName.ifBlank { firstLeg?.league })
+        val btnDialogTeamIntel = TextView(ctx).apply {
+            text = "🔎 Renseignements Équipes (5M • Dom/Ext • H2H)"
+            textSize = 11.5f
+            gravity = Gravity.CENTER
+            setTextColor(android.graphics.Color.BLACK)
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setBackgroundResource(R.drawable.bg_gold_gradient)
+            setPadding((12 * density).toInt(), (7 * density).toInt(), (12 * density).toInt(), (7 * density).toInt())
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = (8 * density).toInt()
+            }
+        }
         header.addView(tvTitle)
         header.addView(tvSubtitle)
+        if (intelHomeName.isNotBlank() && intelAwayName.isNotBlank()) {
+            header.addView(btnDialogTeamIntel)
+        }
 
         val progress = ProgressBar(ctx).apply {
             isIndeterminate = true
@@ -1088,7 +1123,7 @@ class PronosFragment : Fragment() {
             .setCancelable(true)
             .setNeutralButton("Réessayer", null)
             .setNegativeButton("💬 WhatsApp") { _, _ ->
-                val shareBody = "👑 DRABO73 VIP PRONOS V4.0.1 — « LA CONFIANCE RESTE »\n${ticket.title}\n\n${tvBody.text}"
+                val shareBody = "👑 DRABO73 VIP PRONOS V4.0.7 — « LA CONFIANCE RESTE »\n${ticket.title}\n\n${tvBody.text}"
                 try {
                     startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/?text=${Uri.encode(shareBody)}")))
                 } catch (_: Exception) {
@@ -1213,6 +1248,17 @@ class PronosFragment : Fragment() {
         }
         dialog.setOnDismissListener {
             cooldownWatchJob?.cancel()
+        }
+        btnDialogTeamIntel.setOnClickListener {
+            dialog.dismiss()
+            (activity as? MainActivity)?.openTeamIntelligence(
+                matchId = intelMatchId,
+                homeId = ticket.homeTeamId,
+                homeName = intelHomeName,
+                awayId = ticket.awayTeamId,
+                awayName = intelAwayName,
+                competitionCode = intelCompCode
+            )
         }
         dialog.show()
     }

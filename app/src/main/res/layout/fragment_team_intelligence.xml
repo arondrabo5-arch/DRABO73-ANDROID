@@ -1,0 +1,353 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.swiperefreshlayout.widget.SwipeRefreshLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/swipeRefreshIntel"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg_main">
+
+    <androidx.core.widget.NestedScrollView
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:fillViewport="true">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical"
+            android:paddingHorizontal="14dp"
+            android:paddingTop="12dp"
+            android:paddingBottom="28dp">
+
+            <!-- En-tête noir & or DRABO73 -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_card_luxury"
+                android:orientation="vertical"
+                android:padding="14dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <ImageView
+                        android:layout_width="28dp"
+                        android:layout_height="28dp"
+                        android:contentDescription="@string/team_intel_title"
+                        android:src="@drawable/ic_shield_check" />
+
+                    <LinearLayout
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="10dp"
+                        android:layout_weight="1"
+                        android:orientation="vertical">
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:fontFamily="sans-serif-black"
+                            android:text="@string/team_intel_title"
+                            android:textColor="@color/gold_bright"
+                            android:textSize="15sp" />
+
+                        <TextView
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:layout_marginTop="2dp"
+                            android:text="@string/team_intel_subtitle"
+                            android:textColor="@color/text_secondary"
+                            android:textSize="10.5sp" />
+                    </LinearLayout>
+
+                    <TextView
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_vip_badge"
+                        android:paddingHorizontal="8dp"
+                        android:paddingVertical="4dp"
+                        android:text="V4.0.7"
+                        android:textColor="@color/gold_bright"
+                        android:textSize="10sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/btnIntelBack"
+                    android:layout_width="wrap_content"
+                    android:layout_height="32dp"
+                    android:layout_marginTop="10dp"
+                    android:background="@drawable/bg_vip_badge"
+                    android:paddingHorizontal="12dp"
+                    android:text="← Retour"
+                    android:textAllCaps="false"
+                    android:textColor="@color/gold_light"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <!-- Sélection des 2 équipes & recherche Render -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_card_luxury"
+                android:orientation="vertical"
+                android:padding="14dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-black"
+                    android:text="SÉLECTION &amp; RECHERCHE OFFICIELLE"
+                    android:textColor="@color/gold_bright"
+                    android:textSize="11.5sp" />
+
+                <!-- Domicile -->
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Équipe à domicile"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="10.5sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <EditText
+                        android:id="@+id/etIntelHomeTeam"
+                        android:layout_width="0dp"
+                        android:layout_height="42dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_chip_unselected"
+                        android:hint="Ex : Arsenal, Real Madrid, PSG..."
+                        android:inputType="textCapWords"
+                        android:maxLength="80"
+                        android:paddingHorizontal="12dp"
+                        android:textColor="@color/text_white"
+                        android:textColorHint="@color/text_muted"
+                        android:textSize="12.5sp" />
+
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/btnIntelSearchHome"
+                        android:layout_width="wrap_content"
+                        android:layout_height="42dp"
+                        android:layout_marginStart="8dp"
+                        android:background="@drawable/bg_vip_badge"
+                        android:paddingHorizontal="12dp"
+                        android:text="🔎"
+                        android:textAllCaps="false"
+                        android:textColor="@color/gold_bright"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <!-- Extérieur -->
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Équipe à l'extérieur"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="10.5sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <EditText
+                        android:id="@+id/etIntelAwayTeam"
+                        android:layout_width="0dp"
+                        android:layout_height="42dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_chip_unselected"
+                        android:hint="Ex : Chelsea, Barcelona, OM..."
+                        android:inputType="textCapWords"
+                        android:maxLength="80"
+                        android:paddingHorizontal="12dp"
+                        android:textColor="@color/text_white"
+                        android:textColorHint="@color/text_muted"
+                        android:textSize="12.5sp" />
+
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/btnIntelSearchAway"
+                        android:layout_width="wrap_content"
+                        android:layout_height="42dp"
+                        android:layout_marginStart="8dp"
+                        android:background="@drawable/bg_vip_badge"
+                        android:paddingHorizontal="12dp"
+                        android:text="🔎"
+                        android:textAllCaps="false"
+                        android:textColor="@color/gold_bright"
+                        android:textSize="13sp" />
+                </LinearLayout>
+
+                <!-- Compétition -->
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Compétition (optionnelle)"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="10.5sp" />
+
+                <Spinner
+                    android:id="@+id/spinnerIntelCompetition"
+                    android:layout_width="match_parent"
+                    android:layout_height="42dp"
+                    android:layout_marginTop="4dp"
+                    android:background="@drawable/bg_chip_unselected"
+                    android:paddingHorizontal="8dp"
+                    android:popupBackground="@color/bg_card_elevated" />
+
+                <TextView
+                    android:id="@+id/tvIntelSelectionHint"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="Astuce : utilisez 🔎 pour sélectionner l'identifiant officiel football-data.org V4."
+                    android:textColor="@color/text_muted"
+                    android:textSize="10.5sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:orientation="horizontal">
+
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/btnIntelCompare"
+                        android:layout_width="0dp"
+                        android:layout_height="44dp"
+                        android:layout_weight="1"
+                        android:background="@drawable/bg_gold_gradient"
+                        android:text="Analyser les renseignements"
+                        android:textAllCaps="false"
+                        android:textColor="#000000"
+                        android:textSize="12.5sp"
+                        android:textStyle="bold" />
+
+                    <androidx.appcompat.widget.AppCompatButton
+                        android:id="@+id/btnIntelRefresh"
+                        android:layout_width="48dp"
+                        android:layout_height="44dp"
+                        android:layout_marginStart="8dp"
+                        android:background="@drawable/bg_vip_badge"
+                        android:text="↻"
+                        android:textColor="@color/gold_bright"
+                        android:textSize="16sp"
+                        android:textStyle="bold" />
+                </LinearLayout>
+            </LinearLayout>
+
+            <!-- Indicateur chargement & messages -->
+            <ProgressBar
+                android:id="@+id/progressIntel"
+                android:layout_width="34dp"
+                android:layout_height="34dp"
+                android:layout_gravity="center_horizontal"
+                android:layout_marginTop="14dp"
+                android:indeterminateTint="@color/gold_primary"
+                android:visibility="gone" />
+
+            <TextView
+                android:id="@+id/tvIntelNotice"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:background="@drawable/bg_card_luxury"
+                android:lineSpacingExtra="2dp"
+                android:padding="12dp"
+                android:textColor="@color/gold_light"
+                android:textSize="11.5sp"
+                android:visibility="gone" />
+
+            <!-- Conteneur dynamique des résultats réels -->
+            <LinearLayout
+                android:id="@+id/llIntelResults"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="vertical"
+                android:visibility="gone">
+
+                <!-- Synthèse comparative & moteur VIP -->
+                <LinearLayout
+                    android:id="@+id/llIntelComparisonCard"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_card_luxury"
+                    android:orientation="vertical"
+                    android:padding="14dp" />
+
+                <!-- Profil Domicile -->
+                <LinearLayout
+                    android:id="@+id/llIntelHomeCard"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/bg_card_luxury"
+                    android:orientation="vertical"
+                    android:padding="14dp" />
+
+                <!-- Profil Extérieur -->
+                <LinearLayout
+                    android:id="@+id/llIntelAwayCard"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/bg_card_luxury"
+                    android:orientation="vertical"
+                    android:padding="14dp" />
+
+                <!-- Confrontations directes (H2H) -->
+                <LinearLayout
+                    android:id="@+id/llIntelH2HCard"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/bg_card_luxury"
+                    android:orientation="vertical"
+                    android:padding="14dp" />
+
+                <!-- Partage WhatsApp factuel -->
+                <androidx.appcompat.widget.AppCompatButton
+                    android:id="@+id/btnIntelShareWhatsApp"
+                    android:layout_width="match_parent"
+                    android:layout_height="44dp"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/bg_card_luxury"
+                    android:drawableStart="@drawable/ic_whatsapp"
+                    android:drawablePadding="10dp"
+                    android:gravity="center"
+                    android:paddingHorizontal="14dp"
+                    android:text="Partager la fiche Renseignements"
+                    android:textAllCaps="false"
+                    android:textColor="@color/gold_bright"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/tvIntelDisclaimer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:gravity="center"
+                    android:paddingHorizontal="8dp"
+                    android:text="Estimations statistiques DRABO73 • Aucune garantie • LA CONFIANCE RESTE."
+                    android:textColor="@color/text_muted"
+                    android:textSize="10.5sp" />
+            </LinearLayout>
+        </LinearLayout>
+    </androidx.core.widget.NestedScrollView>
+</androidx.swiperefreshlayout.widget.SwipeRefreshLayout>

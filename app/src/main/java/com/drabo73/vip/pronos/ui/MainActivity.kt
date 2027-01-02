@@ -20,6 +20,8 @@ import com.drabo73.vip.pronos.ui.bankroll.BankrollFragment
 import com.drabo73.vip.pronos.ui.history.HistoryFragment
 import com.drabo73.vip.pronos.ui.pronos.PronosFragment
 import com.drabo73.vip.pronos.ui.support.SupportFragment
+import androidx.fragment.app.FragmentManager
+import com.drabo73.vip.pronos.ui.teamintel.TeamIntelligenceFragment
 import com.drabo73.vip.pronos.ui.vip.VipFragment
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -146,10 +148,11 @@ class MainActivity : AppCompatActivity() {
             "8. Paramètres & Diagnostic Render",
             "9. Support WhatsApp & Telegram",
             "10. Classements officiels (football-data.org V4)",
-            "11. Base hors ligne Room/SQLite (Sync Render)"
+            "11. Base hors ligne Room/SQLite (Sync Render)",
+            "12. Renseignements Équipes (5M, Splits & H2H)"
         )
         AlertDialog.Builder(this, R.style.Theme_Drabo73VipPronos_Dialog)
-            .setTitle("DRABO73 VIP — Menu (9 Écrans)")
+            .setTitle("DRABO73 VIP — Menu (10 Écrans)")
             .setItems(items) { _, which ->
                 when (which) {
                     0 -> binding.bottomNavigation.selectedItemId = R.id.navigation_home
@@ -163,6 +166,7 @@ class MainActivity : AppCompatActivity() {
                     8 -> loadFragment(SupportFragment())
                     9 -> showStandingsLeaguePicker()
                     10 -> showRoomArchiveStatusDialog()
+                    11 -> openTeamIntelligence()
                 }
             }
             .setNegativeButton("Fermer", null)
@@ -194,8 +198,33 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun loadFragment(fragment: Fragment) {
+        if (supportFragmentManager.backStackEntryCount > 0) {
+            supportFragmentManager.popBackStack(null, FragmentManager.POP_BACK_STACK_INCLUSIVE)
+        }
         supportFragmentManager.beginTransaction()
             .replace(R.id.nav_host_fragment, fragment)
+            .commit()
+    }
+
+    fun openTeamIntelligence(
+        matchId: String? = null,
+        homeId: Long = 0L,
+        homeName: String? = null,
+        awayId: Long = 0L,
+        awayName: String? = null,
+        competitionCode: String? = null
+    ) {
+        val frag = TeamIntelligenceFragment.newInstance(
+            matchId = matchId,
+            homeId = homeId,
+            homeName = homeName,
+            awayId = awayId,
+            awayName = awayName,
+            competitionCode = competitionCode
+        )
+        supportFragmentManager.beginTransaction()
+            .replace(R.id.nav_host_fragment, frag)
+            .addToBackStack("team_intel")
             .commit()
     }
 
