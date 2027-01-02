@@ -1,6 +1,13 @@
 package com.drabo73.vip.pronos.ui.teamintel
 
 import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.util.Base64
+import androidx.activity.result.contract.ActivityResultContracts
+import java.io.ByteArrayOutputStream
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import android.graphics.Color
 import android.graphics.Typeface
 import android.net.Uri
@@ -78,6 +85,20 @@ class TeamIntelligenceFragment : Fragment() {
     private var latestComparison: TeamIntelComparison? = null
     private var showAllHomeMatches = false
     private var showAllAwayMatches = false
+    private var lastOcrBase64: String? = null
+    private var lastOcrBitmap: Bitmap? = null
+
+    private val pickImageLauncher = registerForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null) {
+            processPickedImageUri(uri)
+        }
+    }
+
+    private val takePhotoLauncher = registerForActivityResult(ActivityResultContracts.TakePicturePreview()) { bitmap: Bitmap? ->
+        if (bitmap != null) {
+            processPickedBitmap(bitmap)
+        }
+    }
 
     private val competitions = TeamIntelCompetitionHelper.supportedCompetitions
 
@@ -159,6 +180,17 @@ class TeamIntelligenceFragment : Fragment() {
                 }
             }
         })
+        binding.btnIntelImportScreenshot.setOnClickListener {
+            openCaptureSourceChooser()
+        }
+        binding.btnIntelRetryOcr.setOnClickListener {
+            val cached = lastOcrBase64
+            if (!cached.isNullOrBlank()) {
+                runOcrExtraction(cached, forceRefresh = true)
+            } else {
+                openCaptureSourceChooser()
+            }
+        }
         binding.btnIntelSearchHome.setOnClickListener {
             searchAndPickTeam(isHome = true)
         }
@@ -581,7 +613,7 @@ class TeamIntelligenceFragment : Fragment() {
             )
         )
         if (team.recentMatches.isEmpty()) {
-            container.addView(buildMetaText("INDISPONIBLE — aucun match récent vérifié."))
+            container.addView(buildMetaText("NON DISPONIBLES — aucun match récent vérifié."))
         } else {
             displayedMatches.forEach { m ->
                 container.addView(buildRecentMatchRow(m))
@@ -631,7 +663,7 @@ class TeamIntelligenceFragment : Fragment() {
         if (h2h.totalMatches <= 0 || h2h.matches.isEmpty()) {
             container.addView(
                 buildMetaText(
-                    "INDISPONIBLE — aucune confrontation directe vérifiée pour $homeName vs $awayName."
+                    "NON DISPONIBLES — aucune confrontation directe vérifiée pour $homeName vs $awayName."
                 )
             )
             return
@@ -924,8 +956,195 @@ class TeamIntelligenceFragment : Fragment() {
     private fun fmtPct(v: Double?): String = if (v == null) "INDISP." else String.format(Locale.US, "%.1f%%", v)
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
+
+    private fun openCaptureSourceChooser() {
+        val choices = arrayOf(
+            "Galerie / Captures d'écran",
+            "Prendre une photo (caméra)"
+        )
+        AlertDialog.Builder(requireContext(), R.style.Theme_Drabo73VipPronos_Dialog)
+            .setTitle("IMPORTER UNE CAPTURE")
+            .setItems(choices) { _, which ->
+                try {
+                    if (which == 0) {
+                        pickImageLauncher.launch("image/*")
+                    } else {
+                        takePhotoLauncher.launch(null)
+                    }
+                } catch (_: Exception) {
+                    showNotice("⚠️ Impossible d'ouvrir la galerie ou la caméra sur cet appareil.")
+                }
+            }
+            .setNegativeButton("Annuler", null)
+            .show()
+    }
+
+    private fun processPickedImageUri(uri: Uri) {
+        val b = _binding ?: return
+        b.progressIntel.visibility = View.VISIBLE
+        b.tvIntelOcrStatus.text = "Préparation de l'image..."
+        b.llIntelOcrPreviewRow.visibility = View.VISIBLE
+        viewLifecycleOwner.lifecycleScope.launch {
+            val encoded = withContext(Dispatchers.IO) {
+                try {
+                    val stream = requireContext().contentResolver.openInputStream(uri) ?: return@withContext null
+                    val raw = stream.use { BitmapFactory.decodeStream(it) } ?: return@withContext null
+                    encodeBitmapToJpegBase64(raw)
+                } catch (_: Exception) {
+                    null
+                }
+            }
+            if (!isAdded || _binding == null) return@launch
+            if (encoded == null) {
+                binding.progressIntel.visibility = View.GONE
+                binding.tvIntelOcrStatus.text = "Image invalide ou illisible."
+                showNotice("❌ Impossible de lire l'image sélectionnée.")
+                return@launch
+            }
+            lastOcrBitmap = encoded.first
+            lastOcrBase64 = encoded.second
+            binding.ivIntelOcrPreview.setImageBitmap(encoded.first)
+            binding.btnIntelRetryOcr.visibility = View.VISIBLE
+            runOcrExtraction(encoded.second, forceRefresh = false)
+        }
+    }
+
+    private fun processPickedBitmap(bitmap: Bitmap) {
+        val b = _binding ?: return
+        b.progressIntel.visibility = View.VISIBLE
+        b.tvIntelOcrStatus.text = "Préparation de la capture..."
+        b.llIntelOcrPreviewRow.visibility = View.VISIBLE
+        viewLifecycleOwner.lifecycleScope.launch {
+            val encoded = withContext(Dispatchers.IO) { encodeBitmapToJpegBase64(bitmap) }
+            if (!isAdded || _binding == null) return@launch
+            lastOcrBitmap = encoded.first
+            lastOcrBase64 = encoded.second
+            binding.ivIntelOcrPreview.setImageBitmap(encoded.first)
+            binding.btnIntelRetryOcr.visibility = View.VISIBLE
+            runOcrExtraction(encoded.second, forceRefresh = false)
+        }
+    }
+
+    private fun encodeBitmapToJpegBase64(src: Bitmap): Pair<Bitmap, String> {
+        val maxDim = 1280
+        val w = src.width
+        val h = src.height
+        val resized = if (w > maxDim || h > maxDim) {
+            val ratio = minOf(maxDim.toFloat() / w, maxDim.toFloat() / h)
+            Bitmap.createScaledBitmap(
+                src,
+                maxOf(1, (w * ratio).toInt()),
+                maxOf(1, (h * ratio).toInt()),
+                true
+            )
+        } else {
+            src
+        }
+        val out = ByteArrayOutputStream()
+        resized.compress(Bitmap.CompressFormat.JPEG, 82, out)
+        val b64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+        return Pair(resized, b64)
+    }
+
+    private fun runOcrExtraction(imageBase64: String, forceRefresh: Boolean) {
+        val b = _binding ?: return
+        b.progressIntel.visibility = View.VISIBLE
+        b.btnIntelImportScreenshot.isEnabled = false
+        b.btnIntelRetryOcr.isEnabled = false
+        b.tvIntelOcrStatus.text = "Lecture OCR sur le serveur Render..."
+        b.llIntelOcrPreviewRow.visibility = View.VISIBLE
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            val res = repository.extractTeamsFromScreenshot(
+                imageBase64 = imageBase64,
+                mimeType = "image/jpeg",
+                forceRefresh = forceRefresh
+            )
+            if (!isAdded || _binding == null) return@launch
+            binding.progressIntel.visibility = View.GONE
+            binding.btnIntelImportScreenshot.isEnabled = true
+            binding.btnIntelRetryOcr.isEnabled = true
+
+            if (!res.success || res.data == null) {
+                binding.tvIntelOcrStatus.text = "OCR indisponible : ${res.errorMessage ?: "erreur"}"
+                showNotice("⚠️ ${res.errorMessage ?: "Impossible d'identifier les équipes. Saisissez-les manuellement."}")
+                return@launch
+            }
+            val ext = res.data
+            val hRaw = ext.homeTeam
+            val aRaw = ext.awayTeam
+            if (!ext.isFootballMatch || hRaw.isNullOrBlank() || aRaw.isNullOrBlank()) {
+                binding.tvIntelOcrStatus.text = "Équipes non lisibles avec certitude."
+                showNotice("⚠️ Les deux équipes n'ont pas pu être reconnues clairement. Importez une capture plus nette ou saisissez-les manuellement.")
+                return@launch
+            }
+
+            // Pré-remplir les noms OCR et tenter la résolution officielle football-data.org V4
+            suppressTextReset = true
+            binding.etIntelHomeTeam.setText(hRaw)
+            binding.etIntelAwayTeam.setText(aRaw)
+            suppressTextReset = false
+            selectedHomeId = null
+            selectedAwayId = null
+
+            val hSearch = repository.searchTeams(hRaw, forceRefresh = false)
+            val aSearch = repository.searchTeams(aRaw, forceRefresh = false)
+            if (!isAdded || _binding == null) return@launch
+
+            val hMatch = hSearch.data?.firstOrNull { it.sourceKind == "AUTO" && (it.id ?: 0L) > 0L }
+            val aMatch = aSearch.data?.firstOrNull { it.sourceKind == "AUTO" && (it.id ?: 0L) > 0L }
+
+            val finalHomeName = hMatch?.name ?: hRaw
+            val finalAwayName = aMatch?.name ?: aRaw
+            val finalComp = ext.competitionCodeHint ?: hMatch?.competitionCode ?: aMatch?.competitionCode
+
+            suppressTextReset = true
+            binding.etIntelHomeTeam.setText(finalHomeName)
+            binding.etIntelAwayTeam.setText(finalAwayName)
+            suppressTextReset = false
+            selectedHomeId = hMatch?.id
+            selectedAwayId = aMatch?.id
+            if (!finalComp.isNullOrBlank()) {
+                val idx = competitions.indexOfFirst { it.first.equals(finalComp, ignoreCase = true) }
+                if (idx >= 0) binding.spinnerIntelCompetition.setSelection(idx)
+            }
+            updateSelectionHint()
+
+            val certaintyFr = when (ext.certainty) {
+                "HIGH" -> "ÉLEVÉE"
+                "MEDIUM" -> "MOYENNE"
+                else -> "FAIBLE"
+            }
+            val scoreInfo = ext.visibleScore ?: "NON DISPONIBLES"
+            val compInfo = ext.competition ?: "NON DISPONIBLES"
+            val cacheTag = if (ext.fromCache) " • cache" else ""
+            binding.tvIntelOcrStatus.text =
+                "$finalHomeName vs $finalAwayName\nCertitude : $certaintyFr (${ext.confidencePct}%)$cacheTag\nComp : $compInfo • Score : $scoreInfo"
+
+            val needsConfirmation = ext.certainty != "HIGH" || ext.confidencePct < 80 || selectedHomeId == null || selectedAwayId == null
+            if (needsConfirmation) {
+                AlertDialog.Builder(requireContext(), R.style.Theme_Drabo73VipPronos_Dialog)
+                    .setTitle("Confirmer les équipes détectées")
+                    .setMessage(
+                        "Équipe domicile : $finalHomeName\n" +
+                        "Équipe extérieur : $finalAwayName\n" +
+                        "Certitude OCR : $certaintyFr (${ext.confidencePct}%)\n\n" +
+                        "Souhaitez-vous lancer l'analyse comparative réelle ?"
+                    )
+                    .setPositiveButton("Confirmer & Analyser") { _, _ ->
+                        runComparison(forceRefresh = false)
+                    }
+                    .setNegativeButton("Corriger manuellement", null)
+                    .show()
+            } else {
+                runComparison(forceRefresh = false)
+            }
+        }
+    }
+
     override fun onDestroyView() {
         super.onDestroyView()
+        lastOcrBitmap = null
         _binding = null
     }
 }

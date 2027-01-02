@@ -281,3 +281,17 @@ object TeamIntelCompetitionHelper {
         return if (dateUtc.length >= 10) dateUtc.substring(0, 10) else dateUtc
     }
 }
+
+data class TeamIntelOcrExtraction(
+    val isFootballMatch: Boolean,
+    val homeTeam: String?,
+    val awayTeam: String?,
+    val competition: String?,
+    val competitionCodeHint: String?,
+    val visibleScore: String?,
+    val certainty: String,
+    val confidencePct: Int,
+    val warnings: List<String>,
+    val model: String?,
+    val fromCache: Boolean
+)

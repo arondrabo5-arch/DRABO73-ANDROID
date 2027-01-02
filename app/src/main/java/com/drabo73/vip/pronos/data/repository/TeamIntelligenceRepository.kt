@@ -17,6 +17,7 @@ import com.drabo73.vip.pronos.data.model.IntelSourceSummary
 import com.drabo73.vip.pronos.data.model.IntelSplitStats
 import com.drabo73.vip.pronos.data.model.IntelStanding
 import com.drabo73.vip.pronos.data.model.TeamIntelApiResult
+import com.drabo73.vip.pronos.data.model.TeamIntelOcrExtraction
 import com.drabo73.vip.pronos.data.model.TeamIntelComparison
 import com.drabo73.vip.pronos.data.model.TeamIntelProfile
 import com.drabo73.vip.pronos.data.model.TeamIntelSearchOption
@@ -738,5 +739,71 @@ class TeamIntelligenceRepository {
     private fun parseStringList(arr: JsonArray?): List<String> {
         if (arr == null) return emptyList()
         return arr.mapNotNull { it.safeAsStr()?.trim()?.takeIf { s -> s.isNotEmpty() } }
+    }
+
+    suspend fun extractTeamsFromScreenshot(
+        imageBase64: String,
+        mimeType: String = "image/jpeg",
+        forceRefresh: Boolean = false
+    ): TeamIntelApiResult<TeamIntelOcrExtraction> = withContext(Dispatchers.IO) {
+        if (imageBase64.isBlank()) {
+            return@withContext TeamIntelApiResult(success = false, errorMessage = "Image vide ou illisible.")
+        }
+        if (imageBase64.length > 6_000_000) {
+            return@withContext TeamIntelApiResult(success = false, errorMessage = "Image trop volumineuse. Choisissez une capture plus légère.")
+        }
+        try {
+            val payload = JsonObject().apply {
+                addProperty("imageBase64", imageBase64)
+                addProperty("mimeType", mimeType)
+                addProperty("autoAnalyze", false)
+                addProperty("forceRefresh", forceRefresh)
+            }
+            val reply = executeRequest(
+                urlStr = "${baseUrl()}/api/analyses/screenshot",
+                method = "POST",
+                jsonBody = payload.toString()
+            )
+            if (reply.code == 429) {
+                val waitSec = if (reply.retryAfterSeconds > 0) reply.retryAfterSeconds else 30
+                return@withContext TeamIntelApiResult(
+                    success = false,
+                    retryAfterSeconds = waitSec,
+                    errorMessage = "Quota OCR temporairement atteint. Réessayez dans ${waitSec}s ou saisissez les équipes manuellement."
+                )
+            }
+            val json = SafeJson.parseObject(reply.body)
+                ?: return@withContext TeamIntelApiResult(
+                    success = false,
+                    errorMessage = "Réponse OCR invalide depuis Render (HTTP ${reply.code})."
+                )
+            if (reply.code !in 200..299 || json.safeBool("success") == false) {
+                return@withContext TeamIntelApiResult(
+                    success = false,
+                    errorMessage = json.safeStr("message") ?: "Lecture OCR impossible (HTTP ${reply.code})."
+                )
+            }
+            val ext = json.safeObj("extracted")
+                ?: return@withContext TeamIntelApiResult(
+                    success = false,
+                    errorMessage = "Aucune équipe détectée sur cette capture."
+                )
+            val result = TeamIntelOcrExtraction(
+                isFootballMatch = ext.safeBool("isFootballMatch") == true,
+                homeTeam = ext.safeStr("homeTeam")?.trim()?.takeIf { it.isNotEmpty() },
+                awayTeam = ext.safeStr("awayTeam")?.trim()?.takeIf { it.isNotEmpty() },
+                competition = ext.safeStr("competition")?.trim()?.takeIf { it.isNotEmpty() },
+                competitionCodeHint = ext.safeStr("competitionCodeHint")?.trim()?.uppercase()?.takeIf { it.isNotEmpty() },
+                visibleScore = ext.safeStr("visibleScore")?.trim()?.takeIf { it.isNotEmpty() },
+                certainty = ext.safeStr("homeAwayCertainty")?.trim()?.uppercase() ?: "LOW",
+                confidencePct = ext.safeInt("extractionConfidencePct") ?: 0,
+                warnings = parseStringList(ext.safeArr("warnings")),
+                model = json.safeStr("model"),
+                fromCache = json.safeBool("fromCache") == true
+            )
+            TeamIntelApiResult(success = true, data = result)
+        } catch (e: Exception) {
+            TeamIntelApiResult(success = false, errorMessage = formatNetworkError(e))
+        }
     }
 }
